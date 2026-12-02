@@ -72,6 +72,16 @@ const KINDS = {
       { key: "cards_bn", label: "Bangla cards (optional, same order)", type: "lines", parts: ["front", "back", "why"] },
     ],
   },
+  road_template: {
+    label: "Road templates", one: "Road template",
+    help: "A ready road. When a student's answers fit (set the Goal under Who sees it), Olio builds their road from this at once instead of asking the AI; the AI still writes each step's content when it opens. Blanks: {field}, {university}, {goal}.",
+    fields: [
+      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link (optional). Kind is do, learn, compare or perform.", type: "lines", parts: ["kind", "title", "done_when", "link"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform"], required: true, minItems: 3, maxItems: 12 },
+      { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when", type: "lines", parts: ["title", "done_when"], need: ["title"] },
+      { key: "minutes", label: "Time a day it expects", type: "select", options: [["20", "About 20 minutes"], ["45", "About 45 minutes"], ["90", "About 90 minutes"]] },
+      { key: "days", label: "Days it usually takes (optional)", type: "text", max: 4 },
+    ],
+  },
   wizard_note: {
     label: "Wizard notes", one: "Wizard note",
     help: "Background the Wizard knows when it talks to matching students. Keep it to facts. It stops on its end date.",
@@ -317,9 +327,13 @@ export function mount(el, sb) {
         if (f.required && (!x || (Array.isArray(x) && !x.length))) return `Fill in "${f.label}".`;
         if (f.type === "url" && x && !/^https:\/\//.test(x) && !(f.key === "cta_url" && /^\/[a-z]/.test(x))) return `"${f.label}" must start with https:// (a button can also open a page in the app, like /home/recall)`;
         if (f.type === "lines" && Array.isArray(x)) {
-          if (x.some((c) => !c.front || !c.back)) return "Every card needs a front and a back.";
-          if (f.minItems && x.length && x.length < f.minItems) return `A deck needs at least ${f.minItems} cards.`;
-          if (f.maxItems && x.length > f.maxItems) return `Keep a deck to ${f.maxItems} cards; split it into two.`;
+          const need = f.need || ["front", "back"];
+          const bad = x.findIndex((c) => need.some((k) => !c[k]));
+          if (bad >= 0) return f.need ? `Line ${bad + 1} of "${f.label.split(":")[0]}" needs ${need.join(", ")}.` : "Every card needs a front and a back.";
+          if (f.kinds) { const k = x.findIndex((c) => !f.kinds.includes(String(c.kind).toLowerCase())); if (k >= 0) return `Line ${k + 1}: the kind must be ${f.kinds.join(", ")}.`; x.forEach((c) => (c.kind = String(c.kind).toLowerCase())); }
+          if (x.some((c) => c.link && !/^https:\/\//.test(c.link))) return "Step links must start with https://";
+          if (f.minItems && x.length && x.length < f.minItems) return `At least ${f.minItems} lines.`;
+          if (f.maxItems && x.length > f.maxItems) return `At most ${f.maxItems} lines; split it into two.`;
         }
       }
       if (!v.starts_on) return "Add a start date.";
@@ -335,6 +349,7 @@ export function mount(el, sb) {
       let inner = "";
       if (kind === "home_card") inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">${esc((v.payload.card_type || "").replace("_", " ").toUpperCase())}${v.partner_name ? " · " + esc(v.partner_name) : ""}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${v.payload.cta_label ? `<span class="pill">${esc(v.payload.cta_label)}</span>` : ""}`;
       if (kind === "radar") { const d = v.deadline_at ? Math.ceil((new Date(v.deadline_at) - Date.now()) / 864e5) : null; inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">DEADLINE RADAR</div><div style="font:700 22px Poppins;color:#e8894f">${d == null ? "?" : d + " days"}</div><b>${esc(v.title)}</b>${bn}<div class="help" style="color:#a9b8ac">${esc(v.payload.organizer)}</div>`; }
+      if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
       if (kind === "flashcards") { const c = v.payload.cards || []; inner = `<b>${esc(v.title)}</b>${bn}<p>${c.length} cards</p>${c[0] ? `<div class="c"><b>${esc(c[0].front)}</b><p style="color:#a9b8ac">${esc(c[0].back)}</p></div>` : ""}`; }
       if (kind === "wizard_note") inner = `<b>The Wizard will know:</b><p>${esc(v.payload.text)}</p><div class="help" style="color:#a9b8ac">For: ${esc(who(v.audience))} · until ${esc(v.ends_on || "?")}</div>`;
       $("#preview").innerHTML = `<h3>See it as a student</h3><div class="phone"><div class="c">${inner}</div></div>`;
