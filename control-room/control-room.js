@@ -5,6 +5,9 @@
    is a new entry here, not a new page.
    Security: every write is checked by Row Level Security with public.is_admin(). Every change is kept in
    catalog_item_versions (who, when, the whole row).
+   v2 (2 Dec): search and a status filter on every list, tick several to publish / unpublish / archive together,
+   "Add many" (one per line) for Home cards, Radar deadlines and Wizard notes, Duplicate for quick variations,
+   daily AI limits per job, and a Free and Plus tab.
    Usage: mount(element, supabaseClient). Works alone (index.html) or as a tab inside the console. */
 
 const STAGES = [["university", "In university"], ["final_year", "Final year"], ["graduated", "Just graduated"], ["working", "Working, want a change"]];
@@ -17,6 +20,16 @@ const KINDS = {
   home_card: {
     label: "Home cards", one: "Home card",
     help: "Shown in \"For you\" on Home, up to 3 a day, highest priority first.",
+    bulk: {
+      help: "One per line:  title | type | text | button (optional) | button link (optional). Type is one of: senior_wrote, partner_wrote, showcase, news, opportunity.",
+      parse: (b) => {
+        const [title, type, body, cta, url] = b;
+        if (!title || !type || !body) return "needs title, type and text";
+        if (!["senior_wrote", "partner_wrote", "showcase", "news", "opportunity"].includes(type.toLowerCase())) return `unknown type "${type}"`;
+        if (url && !/^https:\/\/|^\//.test(url)) return "the link must start with https:// (or / for a page in the app)";
+        return { title, payload: { card_type: type.toLowerCase(), body, cta_label: cta || "", cta_url: url || "" } };
+      },
+    },
     fields: [
       { key: "card_type", label: "Card type", type: "select", options: [["senior_wrote", "Senior wrote"], ["partner_wrote", "Partner wrote"], ["showcase", "Showcase"], ["news", "News"], ["opportunity", "Opportunity"]], required: true },
       { key: "body", label: "Text (English)", type: "textarea", required: true, max: 220 },
@@ -31,6 +44,17 @@ const KINDS = {
     label: "Deadline Radar", one: "Radar deadline",
     help: "Shown on the Radar with a countdown. Reminders go 7, 3 and 1 days before. Hides itself after the deadline.",
     needsDeadline: true,
+    bulk: {
+      help: "One per line:  title | organised by | type | deadline (YYYY-MM-DD) | apply link | why it matters (optional). Type is one of: competition, ambassadorship, scholarship, internship, job, event.",
+      parse: (b) => {
+        const [title, organizer, type, date, link, note] = b;
+        if (!title || !organizer || !type || !date || !link) return "needs title, organiser, type, deadline and link";
+        if (!["competition", "ambassadorship", "scholarship", "internship", "job", "event"].includes(type.toLowerCase())) return `unknown type "${type}"`;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return `deadline "${date}" is not YYYY-MM-DD`;
+        if (!/^https:\/\//.test(link)) return "the link must start with https://";
+        return { title, payload: { radar_type: type.toLowerCase(), organizer, link, note: note || "", add_step: "no" }, deadline_at: new Date(date + "T23:59:00+06:00").toISOString() };
+      },
+    },
     fields: [
       { key: "radar_type", label: "Type", type: "select", options: [["competition", "Competition"], ["ambassadorship", "Campus ambassadorship"], ["scholarship", "Scholarship"], ["internship", "Internship"], ["job", "Job"], ["event", "Event"]], required: true },
       { key: "organizer", label: "Organised by", type: "text", required: true, max: 80 },
@@ -52,6 +76,15 @@ const KINDS = {
     label: "Wizard notes", one: "Wizard note",
     help: "Background the Wizard knows when it talks to matching students. Keep it to facts. It stops on its end date.",
     needsEnd: true,
+    bulk: {
+      help: "One per line:  title | what the Wizard should know | ends (YYYY-MM-DD).",
+      parse: (b) => {
+        const [title, text, end] = b;
+        if (!title || !text || !end) return "needs title, text and end date";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return `end "${end}" is not YYYY-MM-DD`;
+        return { title, payload: { text: text.slice(0, 500) }, ends_on: end };
+      },
+    },
     fields: [
       { key: "text", label: "What the Wizard should know", type: "textarea", required: true, max: 500 },
     ],
@@ -111,7 +144,7 @@ export function mount(el, sb) {
 
   function shell(email) {
     el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
-      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button></div><div id="body"></div>`;
+      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button></div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
     el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
     draw();
@@ -120,6 +153,7 @@ export function mount(el, sb) {
   function draw() {
     el.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
     if (tab === "ai") return aiSettings();
+    if (tab === "plans") return plans();
     list(tab);
   }
 
@@ -129,21 +163,78 @@ export function mount(el, sb) {
     const K = KINDS[kind];
     body().innerHTML = "<p>Loading…</p>";
     const { data, error } = await sb.from("catalog_items").select("id,title,status,starts_on,ends_on,deadline_at,priority,version,updated_at,audience,tags")
-      .eq("kind", kind).neq("status", "archived").order("updated_at", { ascending: false }).limit(200);
+      .eq("kind", kind).neq("status", "archived").order("updated_at", { ascending: false }).limit(500);
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
-    const rows = data.map((r) => `<tr><td><b>${esc(r.title)}</b><div class="help">${esc((r.tags || []).join(", "))}</div></td>
+    body().innerHTML = `<div class="bar"><h2 style="flex:1">${esc(K.label)}</h2>${K.bulk ? `<button class="ghost" id="many">Add many</button>` : ""}<button id="new">New ${esc(K.one.toLowerCase())}</button></div>
+      <p class="help">${esc(K.help)}</p>
+      <div class="bar"><input id="q" placeholder="Search titles and tags" style="flex:1;min-width:180px">
+        <select id="st" style="max-width:180px"><option value="">Drafts and published</option><option value="draft">Drafts only</option><option value="published">Published only</option></select></div>
+      <div class="bar" id="sel" style="display:none"><span class="help" id="seln"></span><button id="pubsel">Publish selected</button><button class="ghost" id="unpubsel">Unpublish selected</button><button class="warn" id="archsel">Archive selected</button></div>
+      <div class="card" id="tbl"></div>`;
+    const draw = () => {
+      const q = body().querySelector("#q").value.trim().toLowerCase(), st = body().querySelector("#st").value;
+      const rows = data.filter((r) => (!st || r.status === st) && (!q || (r.title + " " + (r.tags || []).join(" ")).toLowerCase().includes(q)));
+      body().querySelector("#tbl").innerHTML = rows.length ? `<table><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Title</th><th>Status</th><th>Dates</th><th>Who sees it</th><th>Version</th><th></th></tr>${rows.map((r) => `<tr><td><input type="checkbox" data-pick="${esc(r.id)}" aria-label="Select"></td><td><b>${esc(r.title)}</b><div class="help">${esc((r.tags || []).join(", "))}</div></td>
       <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
       <td>${esc(r.starts_on)}${r.ends_on ? " to " + esc(r.ends_on) : ""}${r.deadline_at ? "<div class='help'>deadline " + esc(r.deadline_at.slice(0, 10)) + "</div>" : ""}</td>
-      <td>${esc(who(r.audience))}</td><td>v${r.version}</td><td><button class="ghost" data-id="${esc(r.id)}">Open</button></td></tr>`).join("");
-    body().innerHTML = `<div class="bar"><h2 style="flex:1">${esc(K.label)}</h2><button id="new">New ${esc(K.one.toLowerCase())}</button></div>
-      <p class="help">${esc(K.help)}</p>
-      <div class="card">${data.length ? `<table><tr><th>Title</th><th>Status</th><th>Dates</th><th>Who sees it</th><th>Version</th><th></th></tr>${rows}</table>` : "<p class='help'>Nothing here yet.</p>"}</div>`;
+      <td>${esc(who(r.audience))}</td><td>v${r.version}</td><td><button class="ghost" data-id="${esc(r.id)}">Open</button></td></tr>`).join("")}</table>` : `<p class='help'>${data.length ? "Nothing matches." : "Nothing here yet."}</p>`;
+      const picks = () => [...body().querySelectorAll("input[data-pick]:checked")].map((i) => i.dataset.pick);
+      const sync = () => { const n = picks().length; body().querySelector("#sel").style.display = n ? "flex" : "none"; body().querySelector("#seln").textContent = `${n} selected`; };
+      body().querySelectorAll("input[data-pick]").forEach((i) => (i.onchange = sync));
+      const all = body().querySelector("#all"); if (all) all.onchange = () => { body().querySelectorAll("input[data-pick]").forEach((i) => (i.checked = all.checked)); sync(); };
+      const many = async (status, ask) => {
+        const ids = picks(); if (!ids.length || !confirm(ask.replace("N", ids.length))) return;
+        const { error: e } = await sb.from("catalog_items").update({ status }).in("id", ids);
+        if (e) return alert("Could not change them: " + e.message);
+        list(kind);
+      };
+      body().querySelector("#pubsel").onclick = () => many("published", "Publish N items? Students see them on their next open.");
+      body().querySelector("#unpubsel").onclick = () => many("draft", "Unpublish N items?");
+      body().querySelector("#archsel").onclick = () => many("archived", "Archive N items? Students stop seeing them; they stay in the history.");
+      sync();
+      body().querySelectorAll("button[data-id]").forEach((b) => (b.onclick = async () => {
+        const { data: row, error: e } = await sb.from("catalog_items").select("*").eq("id", b.dataset.id).single();
+        if (e) return alert("Could not open: " + e.message);
+        form(kind, row);
+      }));
+    };
+    body().querySelector("#q").oninput = draw;
+    body().querySelector("#st").onchange = draw;
     body().querySelector("#new").onclick = () => form(kind, null);
-    body().querySelectorAll("button[data-id]").forEach((b) => (b.onclick = async () => {
-      const { data: row, error: e } = await sb.from("catalog_items").select("*").eq("id", b.dataset.id).single();
-      if (e) return alert("Could not open: " + e.message);
-      form(kind, row);
-    }));
+    if (K.bulk) body().querySelector("#many").onclick = () => bulk(kind);
+    draw();
+  }
+
+  // Many items at once, one per line, saved as drafts so they can be checked and published together.
+  function bulk(kind) {
+    const K = KINDS[kind];
+    body().innerHTML = `<div class="bar"><button class="ghost" id="back">Back</button><h2 style="flex:1">Add many: ${esc(K.label.toLowerCase())}</h2></div>
+      <div class="card"><p class="help">${esc(K.bulk.help)} They are saved as drafts for everyone; open one to set who sees it, or tick them in the list and publish together.</p>
+      <textarea id="lines" style="min-height:220px" placeholder="One per line"></textarea>
+      <div class="grid"><div><label for="b_start">Starts</label><input id="b_start" type="date" value="${today()}"></div><div><label for="b_tags">Tags for all (comma separated)</label><input id="b_tags"></div></div>
+      <p class="help" id="check"></p><p class="err" id="err"></p><button id="go">Save as drafts</button></div>`;
+    const $ = (q) => body().querySelector(q);
+    $("#back").onclick = () => list(kind);
+    const parse = () => {
+      const out = [], bad = [];
+      $("#lines").value.split("\n").map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
+        const r = K.bulk.parse(l.split("|").map((x) => x.trim()));
+        if (typeof r === "string") bad.push(`Line ${i + 1}: ${r}`); else out.push(r);
+      });
+      return { out, bad };
+    };
+    $("#lines").oninput = () => { const { out, bad } = parse(); $("#check").textContent = `${out.length} ready` + (bad.length ? `, ${bad.length} to fix` : ""); $("#err").innerHTML = bad.slice(0, 8).map(esc).join("<br>"); };
+    $("#go").onclick = async () => {
+      const { out, bad } = parse();
+      if (bad.length) { $("#err").innerHTML = bad.slice(0, 8).map(esc).join("<br>"); return; }
+      if (!out.length) { $("#err").textContent = "Paste at least one line."; return; }
+      if (out.length > 100) { $("#err").textContent = "At most 100 at a time."; return; }
+      const tags = $("#b_tags").value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+      const rows = out.map((r) => ({ kind, status: "draft", source: "olio", audience: {}, tags, priority: 0, starts_on: $("#b_start").value || today(), ...r }));
+      const { error: e } = await sb.from("catalog_items").insert(rows);
+      if (e) { $("#err").textContent = "Could not save: " + e.message; return; }
+      list(kind);
+    };
   }
 
   function who(a) {
@@ -164,8 +255,8 @@ export function mount(el, sb) {
     return `<label for="${id}">${esc(f.label)}${req}</label><input id="${id}" type="${f.type === "url" ? "url" : "text"}" maxlength="${f.max || 500}" value="${esc(val)}">`;
   }
 
-  function form(kind, row) {
-    const K = KINDS[kind], r = row || { status: "draft", starts_on: today(), payload: {}, audience: {}, tags: [], priority: 0, source: "olio" };
+  function form(kind, row, seed) {
+    const K = KINDS[kind], r = row || { status: "draft", starts_on: today(), payload: {}, audience: {}, tags: [], priority: 0, source: "olio", ...(seed || {}) };
     const p = r.payload || {}, a = r.audience || {};
     body().innerHTML = `<div class="bar"><button class="ghost" id="back">Back</button><h2 style="flex:1">${row ? "Edit" : "New"} ${esc(K.one.toLowerCase())}</h2>${row ? `<span class="pill ${esc(r.status)}">${esc(r.status)} · v${r.version}</span>` : ""}</div>
       <div class="card"><div class="grid">
@@ -195,10 +286,12 @@ export function mount(el, sb) {
         <button class="ghost" id="save">Save as draft</button>
         <button id="publish">${r.status === "published" ? "Save and keep published" : "Publish"}</button>
         ${row && r.status === "published" ? `<button class="ghost" id="unpub">Unpublish</button>` : ""}
-        ${row ? `<button class="warn" id="archive">Archive</button><button class="ghost" id="history">History</button>` : ""}
+        ${row ? `<button class="ghost" id="dup">Duplicate</button><button class="warn" id="archive">Archive</button><button class="ghost" id="history">History</button>` : ""}
       </div><div id="hist"></div>`;
     const $ = (s) => body().querySelector(s);
     $("#back").onclick = () => list(kind);
+    // A variation: the same item as a new draft, to change a few things (another audience, another date).
+    if ($("#dup")) $("#dup").onclick = () => { const v = read(); form(kind, null, { ...v, title: v.title + " (copy)", status: "draft", starts_on: today() }); };
     const read = () => {
       const payload = {};
       for (const f of K.fields) {
@@ -222,7 +315,7 @@ export function mount(el, sb) {
       for (const f of K.fields) {
         const x = v.payload[f.key];
         if (f.required && (!x || (Array.isArray(x) && !x.length))) return `Fill in "${f.label}".`;
-        if (f.type === "url" && x && !/^https:\/\//.test(x)) return `"${f.label}" must start with https://`;
+        if (f.type === "url" && x && !/^https:\/\//.test(x) && !(f.key === "cta_url" && /^\/[a-z]/.test(x))) return `"${f.label}" must start with https:// (a button can also open a page in the app, like /home/recall)`;
         if (f.type === "lines" && Array.isArray(x)) {
           if (x.some((c) => !c.front || !c.back)) return "Every card needs a front and a back.";
           if (f.minItems && x.length && x.length < f.minItems) return `A deck needs at least ${f.minItems} cards.`;
@@ -274,27 +367,54 @@ export function mount(el, sb) {
     };
   }
 
+  // Free and Plus: daily Wizard chats, daily gradings and open roads per plan (public.plan_limits; the app and the
+  // AI functions read it, so a change applies without an update).
+  async function plans() {
+    body().innerHTML = "<p>Loading…</p>";
+    const { data, error } = await sb.from("plan_limits").select("*").order("plan");
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    body().innerHTML = `<h2>Free and Plus</h2><p class="help">Daily limits per student. Leave "Open roads" empty for no limit.</p>
+      ${data.map((r) => `<div class="card" data-plan="${esc(r.plan)}"><h3>${esc(r.plan === "plus" ? "Plus" : r.plan === "free" ? "Free" : r.plan)}</h3><div class="grid">
+        <div><label>Wizard chats per day</label><input data-k="wizard_per_day" type="number" min="0" max="500" value="${esc(r.wizard_per_day)}"></div>
+        <div><label>Gradings per day</label><input data-k="grade_per_day" type="number" min="0" max="500" value="${esc(r.grade_per_day)}"></div>
+        <div><label>Open roads at once</label><input data-k="open_roads" type="number" min="1" max="50" value="${esc(r.open_roads ?? "")}"></div>
+      </div><p class="err"></p><button>Save ${esc(r.plan)}</button></div>`).join("")}`;
+    body().querySelectorAll("[data-plan]").forEach((card) => (card.querySelector("button").onclick = async () => {
+      const g = (k) => card.querySelector(`[data-k="${k}"]`).value.trim();
+      const err = card.querySelector(".err");
+      const w = parseInt(g("wizard_per_day"), 10), gr = parseInt(g("grade_per_day"), 10);
+      if (!(w >= 0) || !(gr >= 0)) { err.textContent = "Fill in both daily limits."; return; }
+      if (!confirm(`Change the ${card.dataset.plan} plan for every student on it?`)) return;
+      const { error: e } = await sb.from("plan_limits").update({ wizard_per_day: w, grade_per_day: gr, open_roads: g("open_roads") ? parseInt(g("open_roads"), 10) : null, updated_at: new Date().toISOString() }).eq("plan", card.dataset.plan);
+      err.textContent = e ? "Could not save: " + e.message : "Saved.";
+    }));
+  }
+
   async function aiSettings() {
     body().innerHTML = "<p>Loading…</p>";
     const { data, error } = await sb.from("ai_settings").select("*").order("job");
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
     const label = Object.fromEntries(JOBS);
-    body().innerHTML = `<h2>AI settings</h2><p class="help">Each AI job reads its row on every call. Change one thing at a time and test it on your phone. These start as exactly what the app uses today.</p>
+    body().innerHTML = `<h2>AI settings</h2><p class="help">Each AI job reads its row within a minute of a change. Change one thing at a time and test it on your phone. Empty limits keep the built-in ones (Wizard and grading per-student limits come from Free and Plus).</p>
       ${data.map((r) => `<div class="card" data-job="${esc(r.job)}"><h3>${esc(label[r.job] || r.job)}</h3><div class="grid">
         <div><label>Model</label><input data-k="model" value="${esc(r.model)}"></div>
         <div><label>Fallback model</label><input data-k="fallback_model" value="${esc(r.fallback_model || "")}"></div>
         <div><label>Temperature (0 to 2)</label><input data-k="temperature" type="number" step="0.1" min="0" max="2" value="${esc(r.temperature)}"></div>
         <div><label>Max answer length (tokens)</label><input data-k="max_output_tokens" type="number" value="${esc(r.max_output_tokens ?? "")}"></div>
+        <div><label>Per student per day</label><input data-k="daily_per_user" type="number" min="1" max="1000" value="${esc(r.daily_per_user ?? "")}"></div>
+        <div><label>All students per day</label><input data-k="daily_total" type="number" min="1" max="100000" value="${esc(r.daily_total ?? "")}"></div>
         <div><label>On</label><select data-k="enabled"><option value="true" ${r.enabled ? "selected" : ""}>On</option><option value="false" ${r.enabled ? "" : "selected"}>Off</option></select></div>
       </div>
-      <label>Extra instructions (added to the prompt)</label><textarea data-k="extra_instructions" maxlength="1500">${esc(r.extra_instructions || "")}</textarea>
+      <label>Extra instructions (added to the prompt)</label><textarea data-k="extra_instructions" maxlength="800">${esc(r.extra_instructions || "")}</textarea>
       <label>Blocked topics (comma separated)</label><input data-k="blocked_topics" value="${esc((r.blocked_topics || []).join(", "))}">
       <p class="err"></p><button>Save ${esc(label[r.job] || r.job)}</button><span class="help"> Last changed ${esc(new Date(r.updated_at).toLocaleString())}</span></div>`).join("")}`;
     body().querySelectorAll("[data-job]").forEach((card) => (card.querySelector("button").onclick = async () => {
       const g = (k) => card.querySelector(`[data-k="${k}"]`).value.trim();
       const t = parseFloat(g("temperature"));
       const err = card.querySelector(".err");
-      if (!g("model")) { err.textContent = "A model is needed."; return; }
+      if (!/^gemini-[a-z0-9.-]+$/i.test(g("model"))) { err.textContent = "The model must be a Gemini model name, like gemini-3.5-flash-lite."; return; }
+      if (g("fallback_model") && !/^gemini-[a-z0-9.-]+$/i.test(g("fallback_model"))) { err.textContent = "The fallback must be a Gemini model name, or empty."; return; }
+      const int = (k) => (g(k) ? parseInt(g(k), 10) : null);
       if (!(t >= 0 && t <= 2)) { err.textContent = "Temperature is between 0 and 2."; return; }
       if (!confirm("Every student's next AI call uses this. Save?")) return;
       const upd = {
@@ -302,6 +422,7 @@ export function mount(el, sb) {
         max_output_tokens: g("max_output_tokens") ? parseInt(g("max_output_tokens"), 10) : null,
         enabled: g("enabled") === "true", extra_instructions: g("extra_instructions") || null,
         blocked_topics: g("blocked_topics").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
+        daily_per_user: int("daily_per_user"), daily_total: int("daily_total"),
         updated_at: new Date().toISOString(),
       };
       const { error: e } = await sb.from("ai_settings").update(upd).eq("job", card.dataset.job);
