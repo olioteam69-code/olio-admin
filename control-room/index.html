@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olio control room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#f4f6f2}</style>
+</head>
+<body>
+<div id="control-room"></div>
+<script src="config.js"></script>
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+  import { mount } from "./control-room.js";
+  const sb = createClient(window.OLIO_CONFIG.supabaseUrl, window.OLIO_CONFIG.supabaseKey);
+  mount(document.getElementById("control-room"), sb);
+</script>
+</body>
+</html>
