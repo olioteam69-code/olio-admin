@@ -76,8 +76,9 @@ const KINDS = {
     label: "Road templates", one: "Road template",
     help: "A ready road. When a student's answers fit (set the Goal under Who sees it), Olio builds their road from this at once instead of asking the AI; the AI still writes each step's content when it opens. Blanks: {field}, {university}, {goal}.",
     fields: [
-      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link (optional). Kind is do, learn, compare or perform.", type: "lines", parts: ["kind", "title", "done_when", "link"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform"], required: true, minItems: 3, maxItems: 12 },
-      { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when", type: "lines", parts: ["title", "done_when"], need: ["title"] },
+      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform"], required: true, minItems: 3, maxItems: 12,
+        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
+      { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when | task", type: "lines", parts: ["title", "done_when", "task"], need: ["title"] },
       { key: "minutes", label: "Time a day it expects", type: "select", options: [["20", "About 20 minutes"], ["45", "About 45 minutes"], ["90", "About 90 minutes"]] },
       { key: "days", label: "Days it usually takes (optional)", type: "text", max: 4 },
     ],
@@ -260,7 +261,7 @@ export function mount(el, sb) {
   function fieldHtml(f, val) {
     const id = "f_" + f.key, req = f.required ? " *" : "";
     if (f.type === "textarea") return `<label for="${id}">${esc(f.label)}${req}</label><textarea id="${id}" maxlength="${f.max || 2000}">${esc(val)}</textarea>`;
-    if (f.type === "lines") return `<label for="${id}">${esc(f.label)}${req}</label><textarea id="${id}" style="min-height:160px">${esc(itemsToLines(val, f.parts))}</textarea>`;
+    if (f.type === "lines") return `<label for="${id}">${esc(f.label)}${req}</label>${f.help ? `<p class="help">${esc(f.help)}</p>` : ""}<textarea id="${id}" style="min-height:160px">${esc(itemsToLines(val, f.parts))}</textarea>`;
     if (f.type === "select") return `<label for="${id}">${esc(f.label)}${req}</label><select id="${id}"><option value="">Choose…</option>${f.options.map(([v, l]) => `<option value="${v}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     return `<label for="${id}">${esc(f.label)}${req}</label><input id="${id}" type="${f.type === "url" ? "url" : "text"}" maxlength="${f.max || 500}" value="${esc(val)}">`;
   }
@@ -332,6 +333,10 @@ export function mount(el, sb) {
           if (bad >= 0) return f.need ? `Line ${bad + 1} of "${f.label.split(":")[0]}" needs ${need.join(", ")}.` : "Every card needs a front and a back.";
           if (f.kinds) { const k = x.findIndex((c) => !f.kinds.includes(String(c.kind).toLowerCase())); if (k >= 0) return `Line ${k + 1}: the kind must be ${f.kinds.join(", ")}.`; x.forEach((c) => (c.kind = String(c.kind).toLowerCase())); }
           if (x.some((c) => c.link && !/^https:\/\//.test(c.link))) return "Step links must start with https://";
+          if (f.kinds) {
+            const c = x.findIndex((c) => c.kind === "compare" && !c.extra); if (c >= 0) return `Line ${c + 1}: a compare step needs what the senior did (the last part).`;
+            const t = x.findIndex((c) => c.task && (c.checks || "").split(";").filter((y) => y.trim().length > 2).length < 2); if (t >= 0) return `Line ${t + 1}: a task needs at least 2 checks, separated by ;`;
+          }
           if (f.minItems && x.length && x.length < f.minItems) return `At least ${f.minItems} lines.`;
           if (f.maxItems && x.length > f.maxItems) return `At most ${f.maxItems} lines; split it into two.`;
         }
