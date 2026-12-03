@@ -77,10 +77,26 @@ const KINDS = {
     help: "A ready road. When a student's answers fit (set the Goal under Who sees it), Olio builds their road from this at once instead of asking the AI; the AI still writes each step's content when it opens. Blanks: {field}, {university}, {goal}.",
     fields: [
       { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform"], required: true, minItems: 3, maxItems: 12,
-        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
+        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
       { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when | task", type: "lines", parts: ["title", "done_when", "task"], need: ["title"] },
       { key: "minutes", label: "Time a day it expects", type: "select", options: [["20", "About 20 minutes"], ["45", "About 45 minutes"], ["90", "About 90 minutes"]] },
       { key: "days", label: "Days it usually takes (optional)", type: "text", max: 4 },
+    ],
+  },
+  arena: {
+    label: "Arena", one: "Arena scenario",
+    help: "A practice run of the real thing (an interview, a client call, a day as a PM). The AI plays the other person; then it scores the student against your checks. Put this scenario's title as the last part of a perform step in a road template, and passing it opens the next step.",
+    fields: [
+      { key: "role", label: "Who the AI plays (for the AI, not shown to students)", type: "textarea", required: true, max: 200 },
+      { key: "setting", label: "The situation, as the student reads it", type: "textarea", required: true, max: 700 },
+      { key: "setting_bn", label: "The situation (Bangla)", type: "textarea", max: 800 },
+      { key: "goal", label: "The student's goal in this run", type: "textarea", required: true, max: 300 },
+      { key: "goal_bn", label: "The goal (Bangla)", type: "textarea", max: 360 },
+      { key: "opening", label: "The other person's first line (optional)", type: "textarea", max: 300 },
+      { key: "opening_bn", label: "First line (Bangla)", type: "textarea", max: 360 },
+      { key: "checks", label: "What a good run does: one check per line, 2 to 6", type: "textarea", required: true, max: 1000 },
+      { key: "turns", label: "Student turns", type: "select", options: [["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["8", "8"]] },
+      { key: "pass", label: "Pass mark", type: "select", options: [["60", "60"], ["70", "70"], ["80", "80"]] },
     ],
   },
   notification: {
@@ -353,6 +369,7 @@ export function mount(el, sb) {
           if (f.maxItems && x.length > f.maxItems) return `At most ${f.maxItems} lines; split it into two.`;
         }
       }
+      if (kind === "arena") { const n = String(v.payload.checks || "").split("\n").filter((x) => x.trim().length > 2).length; if (n < 2 || n > 6) return "Write 2 to 6 checks, one per line."; }
       if (!v.starts_on) return "Add a start date.";
       if (v.ends_on && v.ends_on < v.starts_on) return "The end date is before the start date.";
       if (K.needsEnd && !v.ends_on) return "Wizard notes need an end date, so old facts stop by themselves.";
@@ -367,6 +384,7 @@ export function mount(el, sb) {
       if (kind === "home_card") inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">${esc((v.payload.card_type || "").replace("_", " ").toUpperCase())}${v.partner_name ? " · " + esc(v.partner_name) : ""}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${v.payload.cta_label ? `<span class="pill">${esc(v.payload.cta_label)}</span>` : ""}`;
       if (kind === "radar") { const d = v.deadline_at ? Math.ceil((new Date(v.deadline_at) - Date.now()) / 864e5) : null; inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">DEADLINE RADAR</div><div style="font:700 22px Poppins;color:#e8894f">${d == null ? "?" : d + " days"}</div><b>${esc(v.title)}</b>${bn}<div class="help" style="color:#a9b8ac">${esc(v.payload.organizer)}</div>`; }
       if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
+      if (kind === "arena") { const ch = String(v.payload.checks || "").split("\n").filter((x) => x.trim()); inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">PRACTICE RUN · ${esc(v.payload.turns || 5)} TURNS · PASS ${esc(v.payload.pass || 70)}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.setting)}</p>${v.payload.opening ? `<div class="c"><p style="color:#a9b8ac">${esc(v.payload.opening)}</p></div>` : ""}<p class="help" style="color:#a9b8ac">${ch.length} checks</p>`; }
       if (kind === "notification") inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">OLIO · ${esc(v.payload.send_at ? new Date(new Date(v.payload.send_at).getTime() + 6 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "time?")}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${p.sent ? `<span class="pill">Sent to ${esc(p.sent_count ?? 0)} students</span>` : ""}`;
       if (kind === "flashcards") { const c = v.payload.cards || []; inner = `<b>${esc(v.title)}</b>${bn}<p>${c.length} cards</p>${c[0] ? `<div class="c"><b>${esc(c[0].front)}</b><p style="color:#a9b8ac">${esc(c[0].back)}</p></div>` : ""}`; }
       if (kind === "wizard_note") inner = `<b>The Wizard will know:</b><p>${esc(v.payload.text)}</p><div class="help" style="color:#a9b8ac">For: ${esc(who(v.audience))} · until ${esc(v.ends_on || "?")}</div>`;
