@@ -83,6 +83,16 @@ const KINDS = {
       { key: "days", label: "Days it usually takes (optional)", type: "text", max: 4 },
     ],
   },
+  notification: {
+    label: "Notifications", one: "Notification",
+    help: "A push notification to students' phones. Publish it and it goes out at the time you set (checked every 5 minutes), once per student, in their language. After it is sent, editing it does not send it again: duplicate it instead.",
+    fields: [
+      { key: "body", label: "Text (English)", type: "textarea", required: true, max: 220 },
+      { key: "body_bn", label: "Text (Bangla)", type: "textarea", max: 260 },
+      { key: "open", label: "Tapping it opens", type: "select", required: true, options: [["/home", "Home"], ["/home/recall", "Recall (flashcards)"], ["/roads", "Roads"], ["/wizard", "The Wizard"], ["/journal", "Journal"], ["/account/journey", "Your journey"]] },
+      { key: "send_at", label: "Send at (Dhaka time)", type: "datetime", required: true },
+    ],
+  },
   wizard_note: {
     label: "Wizard notes", one: "Wizard note",
     help: "Background the Wizard knows when it talks to matching students. Keep it to facts. It stops on its end date.",
@@ -262,6 +272,7 @@ export function mount(el, sb) {
     const id = "f_" + f.key, req = f.required ? " *" : "";
     if (f.type === "textarea") return `<label for="${id}">${esc(f.label)}${req}</label><textarea id="${id}" maxlength="${f.max || 2000}">${esc(val)}</textarea>`;
     if (f.type === "lines") return `<label for="${id}">${esc(f.label)}${req}</label>${f.help ? `<p class="help">${esc(f.help)}</p>` : ""}<textarea id="${id}" style="min-height:160px">${esc(itemsToLines(val, f.parts))}</textarea>`;
+    if (f.type === "datetime") return `<label for="${id}">${esc(f.label)}${req}</label><input id="${id}" type="datetime-local" value="${esc(val ? new Date(new Date(val).getTime() + 6 * 3600e3).toISOString().slice(0, 16) : "")}">`;
     if (f.type === "select") return `<label for="${id}">${esc(f.label)}${req}</label><select id="${id}"><option value="">Choose…</option>${f.options.map(([v, l]) => `<option value="${v}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     return `<label for="${id}">${esc(f.label)}${req}</label><input id="${id}" type="${f.type === "url" ? "url" : "text"}" maxlength="${f.max || 500}" value="${esc(val)}">`;
   }
@@ -307,11 +318,12 @@ export function mount(el, sb) {
       const payload = {};
       for (const f of K.fields) {
         const v = $("#f_" + f.key).value;
-        payload[f.key] = f.type === "lines" ? linesToItems(v, f.parts) : v.trim();
+        payload[f.key] = f.type === "lines" ? linesToItems(v, f.parts) : f.type === "datetime" ? (v ? new Date(v + ":00+06:00").toISOString() : "") : v.trim();
       }
       const ticked = (n) => [...body().querySelectorAll(`input[name="${n}"]:checked`)].map((i) => i.value);
       const audience = {}; for (const n of ["stages", "fields", "goals"]) { const t = ticked(n); if (t.length) audience[n] = t; }
       const dl = K.needsDeadline ? $("#c_deadline").value : "";
+      if (p.sent) Object.assign(payload, { sent: p.sent, sent_at: p.sent_at, sent_count: p.sent_count });
       return {
         kind, title: $("#c_title").value.trim(), title_bn: $("#c_title_bn").value.trim() || null,
         source: $("#c_source").value, partner_name: $("#c_partner").value.trim() || null,
@@ -355,6 +367,7 @@ export function mount(el, sb) {
       if (kind === "home_card") inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">${esc((v.payload.card_type || "").replace("_", " ").toUpperCase())}${v.partner_name ? " · " + esc(v.partner_name) : ""}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${v.payload.cta_label ? `<span class="pill">${esc(v.payload.cta_label)}</span>` : ""}`;
       if (kind === "radar") { const d = v.deadline_at ? Math.ceil((new Date(v.deadline_at) - Date.now()) / 864e5) : null; inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">DEADLINE RADAR</div><div style="font:700 22px Poppins;color:#e8894f">${d == null ? "?" : d + " days"}</div><b>${esc(v.title)}</b>${bn}<div class="help" style="color:#a9b8ac">${esc(v.payload.organizer)}</div>`; }
       if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
+      if (kind === "notification") inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">OLIO · ${esc(v.payload.send_at ? new Date(new Date(v.payload.send_at).getTime() + 6 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "time?")}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${p.sent ? `<span class="pill">Sent to ${esc(p.sent_count ?? 0)} students</span>` : ""}`;
       if (kind === "flashcards") { const c = v.payload.cards || []; inner = `<b>${esc(v.title)}</b>${bn}<p>${c.length} cards</p>${c[0] ? `<div class="c"><b>${esc(c[0].front)}</b><p style="color:#a9b8ac">${esc(c[0].back)}</p></div>` : ""}`; }
       if (kind === "wizard_note") inner = `<b>The Wizard will know:</b><p>${esc(v.payload.text)}</p><div class="help" style="color:#a9b8ac">For: ${esc(who(v.audience))} · until ${esc(v.ends_on || "?")}</div>`;
       $("#preview").innerHTML = `<h3>See it as a student</h3><div class="phone"><div class="c">${inner}</div></div>`;
