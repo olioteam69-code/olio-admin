@@ -181,7 +181,7 @@ export function mount(el, sb) {
 
   function shell(email) {
     el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
-      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button></div><div id="body"></div>`;
+      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="health">Health</button></div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
     el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
     draw();
@@ -191,6 +191,7 @@ export function mount(el, sb) {
     el.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
     if (tab === "ai") return aiSettings();
     if (tab === "plans") return plans();
+    if (tab === "health") return health();
     list(tab);
   }
 
@@ -441,6 +442,32 @@ export function mount(el, sb) {
     }));
   }
 
+  // Health: one Dhaka day's numbers (olio_health, admins only) and the latest alerts. The same numbers go to the team
+  // Gmail every morning at 8 (ops-daily), when the Resend key is set.
+  async function health(day) {
+    day = day || today();
+    body().innerHTML = "<p>Loading…</p>";
+    const [{ data: h, error }, { data: al }] = await Promise.all([sb.rpc("olio_health", { p_day: day }), sb.from("ops_alerts").select("kind,detail,at").order("at", { ascending: false }).limit(10)]);
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    const names = { road: "Build a road", road_step: "Write a step", grade: "Grade an answer", wizard: "Wizard chat", arena: "Arena" };
+    const kv = (o) => Object.entries(o || {}).map(([k, n]) => `${esc(names[k] || k)} ${esc(n)}`).join(", ") || "none";
+    const row = (k, v) => `<tr><td class="help">${esc(k)}</td><td><b>${v}</b></td></tr>`;
+    body().innerHTML = `<div class="bar"><h2 style="flex:1">Health</h2><input id="day" type="date" value="${esc(day)}" style="max-width:180px"></div>
+      <p class="help">Numbers for one day in Dhaka time. Every morning at 8 the team Gmail gets yesterday's, with any alerts.</p>
+      <div class="card"><table>
+      ${row("New students", `${esc(h.new_students)} (${esc(h.new_with_google)} with Google)`)}
+      ${row("Active students", esc(h.active_students))}
+      ${row("Steps proven", `${esc(h.steps_proven)}${Object.keys(h.steps_proven_by_kind || {}).length ? " (" + kv(h.steps_proven_by_kind) + ")" : ""}`)}
+      ${row("Roads finished", esc(h.roads_finished))}
+      ${row("AI calls", kv(h.ai_calls))}
+      ${row("Road AI errors", esc(h.ai_road_errors))}
+      ${row("Notifications", `${esc(h.push_sent)} sent, ${esc(h.push_failed)} failed`)}
+      ${row("AI cost", h.ai_cost_usd == null ? "not counted: set a cost per call in AI settings" : `$${esc(h.ai_cost_usd)} ($${esc(h.ai_cost_per_active_usd ?? 0)} per active student)`)}
+      </table>${(h.ai_near_cap || []).length ? `<p class="err">Near today's cap: ${esc(h.ai_near_cap.map((k) => names[k] || k).join(", "))}</p>` : ""}</div>
+      <h3>Latest alerts</h3><div class="card">${(al || []).length ? `<table>${al.map((a) => `<tr><td class="help">${esc(a.at.slice(0, 16).replace("T", " "))} UTC</td><td>${esc(a.detail)}</td></tr>`).join("")}</table>` : "<p class='help'>None.</p>"}</div>`;
+    body().querySelector("#day").onchange = (e) => health(e.target.value);
+  }
+
   async function aiSettings() {
     body().innerHTML = "<p>Loading…</p>";
     const { data, error } = await sb.from("ai_settings").select("*").order("job");
@@ -454,6 +481,7 @@ export function mount(el, sb) {
         <div><label>Max answer length (tokens)</label><input data-k="max_output_tokens" type="number" value="${esc(r.max_output_tokens ?? "")}"></div>
         <div><label>Per student per day</label><input data-k="daily_per_user" type="number" min="1" max="1000" value="${esc(r.daily_per_user ?? "")}"></div>
         <div><label>All students per day</label><input data-k="daily_total" type="number" min="1" max="100000" value="${esc(r.daily_total ?? "")}"></div>
+        <div><label>Cost per call, USD (estimate)</label><input data-k="cost_per_call_usd" type="number" min="0" max="1" step="0.0001" value="${esc(r.cost_per_call_usd ?? "")}"></div>
         <div><label>On</label><select data-k="enabled"><option value="true" ${r.enabled ? "selected" : ""}>On</option><option value="false" ${r.enabled ? "" : "selected"}>Off</option></select></div>
       </div>
       <label>Extra instructions (added to the prompt)</label><textarea data-k="extra_instructions" maxlength="800">${esc(r.extra_instructions || "")}</textarea>
@@ -474,6 +502,7 @@ export function mount(el, sb) {
         enabled: g("enabled") === "true", extra_instructions: g("extra_instructions") || null,
         blocked_topics: g("blocked_topics").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
         daily_per_user: int("daily_per_user"), daily_total: int("daily_total"),
+        cost_per_call_usd: g("cost_per_call_usd") ? Number(g("cost_per_call_usd")) : null,
         updated_at: new Date().toISOString(),
       };
       const { error: e } = await sb.from("ai_settings").update(upd).eq("job", card.dataset.job);
