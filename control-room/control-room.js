@@ -181,7 +181,7 @@ export function mount(el, sb) {
 
   function shell(email) {
     el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
-      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="health">Health</button></div><div id="body"></div>`;
+      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="early">Early access</button><button data-t="health">Health</button></div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
     el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
     draw();
@@ -192,6 +192,7 @@ export function mount(el, sb) {
     if (tab === "ai") return aiSettings();
     if (tab === "plans") return plans();
     if (tab === "health") return health();
+    if (tab === "early") return early();
     list(tab);
   }
 
@@ -466,6 +467,30 @@ export function mount(el, sb) {
       </table>${(h.ai_near_cap || []).length ? `<p class="err">Near today's cap: ${esc(h.ai_near_cap.map((k) => names[k] || k).join(", "))}</p>` : ""}</div>
       <h3>Latest alerts</h3><div class="card">${(al || []).length ? `<table>${al.map((a) => `<tr><td class="help">${esc(a.at.slice(0, 16).replace("T", " "))} UTC</td><td>${esc(a.detail)}</td></tr>`).join("")}</table>` : "<p class='help'>None.</p>"}</div>`;
     body().querySelector("#day").onchange = (e) => health(e.target.value);
+  }
+
+  // Early access (5 Dec): sign-ups from getolio.app/early-access (public.early_access). Copy the emails into the Play
+  // closed-test testers list, then mark them invited so the next copy has only new people.
+  async function early() {
+    body().innerHTML = "<p>Loading…</p>";
+    const { data, error } = await sb.from("early_access").select("id,email,name,university,study_year,status,created_at,invited_at").order("created_at", { ascending: false }).limit(2000);
+    if (error) { body().innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+    const fresh = data.filter((r) => r.status === "new");
+    const yr = { "1": "Year 1", "2": "Year 2", "3": "Year 3", "4": "Year 4", grad: "Graduated", other: "Other" };
+    body().innerHTML = `<div class="bar"><h2 style="flex:1">Early access</h2><button id="copy">Copy ${fresh.length} new emails</button><button class="ghost" id="mark">Mark them invited</button></div>
+      <p class="help">${data.length} sign-ups, ${fresh.length} not invited yet. Paste the copied emails into Play Console → Testing → Closed testing → Testers (comma separated), then mark them invited.</p>
+      <table><tr><th>Email</th><th>Name</th><th>University</th><th>Year</th><th>Status</th><th>Joined</th></tr>
+      ${data.map((r) => `<tr><td>${esc(r.email)}</td><td>${esc(r.name || "")}</td><td>${esc(r.university || "")}</td><td>${esc(yr[r.study_year] || "")}</td>
+        <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td><td>${esc((r.created_at || "").slice(0, 10))}</td></tr>`).join("")}</table>`;
+    body().querySelector("#copy").onclick = async () => {
+      await navigator.clipboard.writeText(fresh.map((r) => r.email).join(", "));
+      body().querySelector("#copy").textContent = "Copied";
+    };
+    body().querySelector("#mark").onclick = async () => {
+      if (!fresh.length || !confirm(`Mark ${fresh.length} people invited?`)) return;
+      const { error: e } = await sb.from("early_access").update({ status: "invited", invited_at: new Date().toISOString() }).in("id", fresh.map((r) => r.id));
+      if (e) alert(e.message); else early();
+    };
   }
 
   async function aiSettings() {
