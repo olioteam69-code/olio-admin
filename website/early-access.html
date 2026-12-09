@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olio early access: join the closed test</title>
+<meta name="description" content="Join the Olio closed test on Google Play. Android only for now.">
+<meta name="theme-color" content="#0e1a13">
+<meta property="og:title" content="Olio early access: join the closed test">
+<meta property="og:description" content="Join the Olio closed test on Google Play. Android only for now.">
+<meta property="og:image" content="https://www.getolio.app/assets/home.webp">
+<link rel="icon" href="/assets/egg.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/assets/wizard.png" alt="">olio</a>
+  <nav aria-label="Main">
+    <a class="hide-sm" href="/#how">How it works</a>
+    <a class="hide-sm" href="/privacy">Privacy</a>
+    <a class="btn small" href="/early-access">Get early access</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="hero early" style="padding-top:56px"><div class="wrap">
+  <div>
+    <p class="kicker">Early access</p>
+    <h1>Walk your first road before everyone else.</h1>
+    <p class="lead">Olio is in closed testing on Google Play. Leave your email and we'll invite you as spots open.</p>
+    <ul>
+      <li>Android phones only for now.</li>
+      <li>Use the email of the Google account on your Play Store.</li>
+      <li>We'll send one email with the link to join. Nothing else.</li>
+    </ul>
+    <div class="stage only-wide" style="justify-items:start;margin-top:28px">
+      <img src="/assets/wizard-speaking.png" alt="" style="width:120px;animation:bob 3.2s ease-in-out infinite">
+    </div>
+  </div>
+  <form class="join card" data-source="early-access-page" novalidate>
+  <div class="field">
+    <label for="early-access-page-email">Email for Google Play</label>
+    <input id="early-access-page-email" name="email" type="email" autocomplete="email" required placeholder="you@gmail.com">
+    <span class="hint">Use the Google account on your phone's Play Store. That is the account we invite.</span>
+  </div>
+  <div class="row2">
+    <div class="field">
+      <label for="early-access-page-name">Your name <span class="mute">(optional)</span></label>
+      <input id="early-access-page-name" name="name" type="text" autocomplete="given-name" maxlength="80">
+    </div>
+    <div class="field">
+      <label for="early-access-page-year">Where you are <span class="mute">(optional)</span></label>
+      <select id="early-access-page-year" name="year">
+        <option value="">Choose one</option>
+        <option value="1">Year 1</option><option value="2">Year 2</option>
+        <option value="3">Year 3</option><option value="4">Year 4</option>
+        <option value="grad">Graduated</option><option value="other">Something else</option>
+      </select>
+    </div>
+  </div>
+  <div class="field">
+    <label for="early-access-page-uni">University <span class="mute">(optional)</span></label>
+    <input id="early-access-page-uni" name="university" type="text" autocomplete="organization" maxlength="120">
+  </div>
+  <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+  <label class="check"><input type="checkbox" name="android" value="1"> I use an Android phone. The closed test is Android only for now.</label>
+  <label class="check"><input type="checkbox" name="consent" value="1"> Email me about Olio early access. We use this email only for that, and you can ask us to remove it any time.</label>
+  <button class="btn" type="submit">Join early access</button>
+  <p class="status" role="status" aria-live="polite"></p>
+</form>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <span>© 2026 Olio</span>
+  <nav aria-label="Footer">
+    <a href="/early-access">Early access</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+    <a href="/delete">Clear your data</a>
+    <a href="mailto:olioteam69@gmail.com">olioteam69@gmail.com</a>
+  </nav>
+</div></footer>
+<script src="/join.js" defer></script>
+</body>
+</html>
