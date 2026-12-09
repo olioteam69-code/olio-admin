@@ -1,0 +1,61 @@
+# A day as a PM: Arena v2 sample (9 Dec 2026)
+ROLE You're the PM today. | আজ তুমি প্রোডাক্ট ম্যানেজার।
+SKILL Finding the real need | আসল প্রয়োজন খোঁজা
+WEEK PM week | পিএম সপ্তাহ
+
+DAY Make the calls | কলগুলো করো
+INTRO Day 1. Three calls are waiting. | দিন ১। তিনটা কল অপেক্ষা করছে।
+CALL Sales lead | সেলস লিড | gold
+SAY Hi. Sales lead here. Big client this week. | হাই, সেলস লিড বলছি। এই সপ্তাহে বড় একটা ক্লায়েন্ট।
+SAY They will sign if we add CSV export. Can we ship it by Friday? | CSV এক্সপোর্ট দিলে ওরা সাইন করবে। শুক্রবারের মধ্যে দিতে পারবে?
+CARD 20 | What do they need the export for? | এক্সপোর্টটা ওদের কী কাজে লাগবে? | You found the real need first. | তুমি আগে আসল প্রয়োজনটা খুঁজলে। | You asked what the client needed. | তুমি জানতে চেয়েছ ক্লায়েন্টের আসলে কী দরকার।
+CARD 5 | Yes, we'll ship it by Friday. | হ্যাঁ, শুক্রবারের মধ্যে দিয়ে দেব। | Quick yes. The team will feel that promise. | দ্রুত হ্যাঁ। এই কথার চাপ টিমের ঘাড়ে পড়বে। | You promised a date before knowing the need. | প্রয়োজন না জেনেই তারিখ দিয়ে দিয়েছ।
+CARD 5 | No, the roadmap is full. | না, রোডম্যাপ ভরা। | Fair, but you may have missed something. | ঠিক আছে, কিন্তু হয়তো কিছু মিস করলে। | You said no before asking why. | কেন জানতে চাওয়ার আগেই না বলেছ।
+CALL Engineering lead | ইঞ্জিনিয়ারিং লিড | green
+SAY Payments and Search both need our only backend engineer this week. | পেমেন্ট আর সার্চ, দুটোতেই এই সপ্তাহে আমাদের একমাত্র ব্যাকএন্ড ইঞ্জিনিয়ার লাগবে।
+CARD 20 | Which one hurts users more if it waits? | কোনটা দেরি হলে ইউজারের বেশি ক্ষতি? | Good call. You ranked by user pain. | ভালো সিদ্ধান্ত। ইউজারের কষ্ট দেখে সাজালে। | You ranked work by what hurts users most. | কোন কাজ ইউজারকে বেশি কষ্ট দেয়, সেটা দেখে সাজিয়েছ।
+CARD 10 | Split the week between both. | সপ্তাহটা দুই কাজে ভাগ করে দাও। | Fair try. Both teams slow down a little. | ভালো চেষ্টা। দুই টিমই একটু ধীর হবে। | One call slowed two teams. You can try it again. | এক সিদ্ধান্তে দুই টিম ধীর হলো। আবার চেষ্টা করতে পারো।
+CARD 5 | Do whatever Sales asked for first. | সেলস যা চেয়েছে, আগে সেটা করো। | The loudest ask won, not the biggest need. | সবচেয়ে জোরের দাবি জিতল, সবচেয়ে বড় প্রয়োজন না। | You let the loudest ask decide. | সবচেয়ে জোরে চাওয়াটাকেই সিদ্ধান্ত নিতে দিয়েছ।
+TWIST Support lead | সাপোর্ট লিড | violet
+SAY Heads up. The client's team keeps losing saved drafts. | একটা কথা। ক্লায়েন্টের টিম বারবার সেভ করা ড্রাফট হারাচ্ছে।
+SAY They export to CSV every hour, just in case. | তাই ভয়ে প্রতি ঘণ্টায় CSV-তে এক্সপোর্ট করে রাখে।
+CARD wrong | Ship the CSV export anyway. | তবুও CSV এক্সপোর্ট দিয়ে দাও।
+CARD 20 | Fix the lost drafts first, then add export. | আগে হারানো ড্রাফট ঠিক করো, পরে এক্সপোর্ট। | You spotted it. Export was a fix for lost drafts. | ধরে ফেলেছ। এক্সপোর্টটা আসলে হারানো ড্রাফটের সমাধান ছিল। | You found the real problem: lost drafts. | আসল সমস্যাটা খুঁজে পেয়েছ: হারানো ড্রাফট।
+CARD wrong | Wait to see if more reviews come in. | আরও রিভিউ আসে কিনা, দেখো।
+DISCOVERY You spotted the real problem | তুমি আসল সমস্যাটা ধরেছ | The export was a fix for lost drafts. | এক্সপোর্টটা আসলে হারানো ড্রাফটের সমাধান ছিল।
+MISSION 2 | Write a one-page PRD | এক পাতার PRD লেখো | Start with the user's problem, then the fix. | আগে ইউজারের সমস্যা, তারপর সমাধান।
+MISSION 2 | Sketch the drafts screen | ড্রাফট স্ক্রিনের স্কেচ করো | Show where a draft is saved and how it comes back. | ড্রাফট কোথায় সেভ হয় আর কীভাবে ফিরে আসে, দেখাও।
+CLOSE Good first day. | প্রথম দিনটা ভালো গেল।
+
+DAY Show your work | কাজটা দেখাও
+INTRO Day 2. You have a plan. Now people want to see it. | দিন ২। প্ল্যান তৈরি। এবার সবাই দেখতে চায়।
+CALL Designer | ডিজাইনার | blue
+SAY I can make the drafts screen this week. | এই সপ্তাহে ড্রাফট স্ক্রিনটা বানাতে পারব।
+SAY Do you want it to look new, or to stop drafts from getting lost? | নতুন দেখাক, নাকি ড্রাফট হারানো বন্ধ হোক, কোনটা চাও?
+CARD 20 | Stop the loss first. Show a clear 'saved' sign. | আগে হারানো বন্ধ। স্পষ্ট 'সেভ হয়েছে' দেখাও। | Clear. The design now serves the real problem. | পরিষ্কার। ডিজাইন এখন আসল সমস্যার কাজে লাগছে। | You kept the design on the real problem. | ডিজাইনকে আসল সমস্যার দিকে রেখেছ।
+CARD 5 | Make it look fresh for the client. | ক্লায়েন্টের জন্য নতুন লুক দাও। | Pretty, but drafts can still vanish. | সুন্দর, কিন্তু ড্রাফট এখনো হারাতে পারে। | A new look did not fix the lost drafts. | নতুন লুকে হারানো ড্রাফট ঠিক হয়নি।
+CALL Sales lead | সেলস লিড | gold
+SAY The client asked again about CSV export. What do I tell them? | ক্লায়েন্ট আবার CSV এক্সপোর্টের কথা জিজ্ঞেস করল। কী বলব?
+CARD 20 | Tell them we're fixing lost drafts first, then export. | বলো আগে হারানো ড্রাফট ঠিক করছি, তারপর এক্সপোর্ট। | Honest and clear. Sales can work with that. | সৎ আর পরিষ্কার। সেলস এটা নিয়ে কাজ করতে পারবে। | You told Sales the plan in one honest line. | এক লাইনে সৎভাবে সেলসকে প্ল্যান বলেছ।
+CARD 5 | Say export is coming soon. | বলো এক্সপোর্ট শিগগিরই আসছে। | Vague promises come back later. | অস্পষ্ট কথা পরে ঝামেলা করে। | A vague answer may come back to you. | অস্পষ্ট উত্তর পরে তোমার কাছেই ফিরতে পারে।
+TWIST Engineering lead | ইঞ্জিনিয়ারিং লিড | green
+SAY Bad news. The drafts fix touches the save system. It needs a full week, not two days. | খারাপ খবর। ড্রাফট ঠিক করতে সেভ সিস্টেমে হাত দিতে হবে। দুই দিন না, পুরো এক সপ্তাহ লাগবে।
+CARD 20 | Cut the scope: autosave first, the rest later. | কাজ ছোট করো: আগে অটোসেভ, বাকিটা পরে। | Smart cut. Users stop losing work sooner. | ভালো কাটছাঁট। ইউজাররা তাড়াতাড়ি কাজ হারানো বন্ধ করবে। | You cut scope to help users sooner. | কাজ ছোট করে ইউজারদের তাড়াতাড়ি সাহায্য করেছ।
+CARD wrong | Tell them to work the weekend. | উইকেন্ডেও কাজ করতে বলো।
+CARD wrong | Drop the fix and ship export. | ঠিক করাটা বাদ দিয়ে এক্সপোর্ট দাও।
+DISCOVERY You cut the scope, not the goal | লক্ষ্য না, কাজটা ছোট করেছ | Autosave first means users stop losing work this week. | আগে অটোসেভ মানে এই সপ্তাহেই ইউজারদের কাজ হারানো বন্ধ।
+MISSION 3 | Plan the release note | রিলিজ নোট পরিকল্পনা করো | Say what changed for the user in one line. | ইউজারের জন্য কী বদলাল, এক লাইনে বলো।
+CLOSE Good second day. | দ্বিতীয় দিনটাও ভালো গেল।
+
+DAY Final round | শেষ রাউন্ড
+INTRO Day 3. Release day. Two calls, one last surprise. | দিন ৩। রিলিজের দিন। দুইটা কল, শেষ একটা চমক।
+CALL QA tester | QA টেস্টার | blue
+SAY Autosave works. But one old phone shows the 'saved' sign late. | অটোসেভ কাজ করছে। কিন্তু একটা পুরনো ফোনে 'সেভ হয়েছে' দেরিতে দেখায়।
+CARD 20 | Is the draft safe, or only the sign late? | ড্রাফট নিরাপদ, নাকি শুধু চিহ্নটা দেরিতে? | Right question. The draft is safe; only the sign lags. | ঠিক প্রশ্ন। ড্রাফট নিরাপদ, শুধু চিহ্নটা দেরি করে। | You checked what really mattered before deciding. | সিদ্ধান্তের আগে আসলে যেটা জরুরি, সেটা যাচাই করেছ।
+CARD 5 | Stop the release. | রিলিজ থামাও। | Careful, but users wait longer for the fix. | সাবধানী, কিন্তু ইউজারদের আরও অপেক্ষা করতে হবে। | You stopped the release without checking the risk. | ঝুঁকি না দেখে রিলিজ থামিয়েছ।
+TWIST Client | ক্লায়েন্ট | clay
+SAY We haven't lost a draft all day. Do we still need CSV export? | আজ সারাদিন একটা ড্রাফটও হারায়নি। আমাদের কি এখনো CSV এক্সপোর্ট লাগবে?
+CARD 20 | Ask how they would use export now. | জিজ্ঞেস করো, এখন এক্সপোর্ট কী কাজে লাগাবে। | You let the client tell you the new need. | নতুন প্রয়োজনটা ক্লায়েন্টকেই বলতে দিলে। | You asked again instead of guessing. | অনুমান না করে আবার জিজ্ঞেস করেছ।
+CARD wrong | Ship export now, as promised to Sales. | সেলসকে যেমন বলা, এখনই এক্সপোর্ট দাও।
+DISCOVERY Week done: you solved the right problem | সপ্তাহ শেষ: ঠিক সমস্যাটাই সমাধান করেছ | You asked first, cut the scope and checked the risk. | আগে জিজ্ঞেস করেছ, কাজ ছোট করেছ, ঝুঁকি যাচাই করেছ।
+CLOSE That's a PM week. Well done. | এই হলো পিএম-এর এক সপ্তাহ। দারুণ।

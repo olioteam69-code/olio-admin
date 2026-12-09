@@ -9,6 +9,7 @@
    "Add many" (one per line) for Home cards, Radar deadlines and Wizard notes, Duplicate for quick variations,
    daily AI limits per job, and a Free and Plus tab.
    Usage: mount(element, supabaseClient). Works alone (index.html) or as a tab inside the console. */
+import { compileArenaScript } from "./arena-script.js";
 
 const STAGES = [["university", "In university"], ["final_year", "Final year"], ["graduated", "Just graduated"], ["working", "Working, want a change"]];
 const FIELDS = [["business", "Business"], ["engineering", "Engineering"], ["science", "Science"], ["medicine", "Medicine"], ["arts", "Arts and humanities"], ["other", "Other"]];
@@ -85,16 +86,18 @@ const KINDS = {
   },
   arena: {
     label: "Arena", one: "Arena scenario",
-    help: "A practice run of the real thing (an interview, a client call, a day as a PM). The AI plays the other person; then it scores the student against your checks. Put this scenario's title as the last part of a perform step in a road template, and passing it opens the next step.",
+    help: "A practice run of the real thing (an interview, a client call, a day as a PM). Two styles. Answer cards (Arena v2, new app only): a week of short calls written below as a script; no AI, every line is yours. Typed chat: the AI plays the other person and scores the student against your checks. Put this scenario's title as the last part of a perform step in a road template; finishing it opens the next step.",
     fields: [
-      { key: "role", label: "Who the AI plays (for the AI, not shown to students)", type: "textarea", required: true, max: 200 },
-      { key: "setting", label: "The situation, as the student reads it", type: "textarea", required: true, max: 700 },
+      { key: "format", label: "Style", type: "select", options: [["scenes", "Answer cards, no AI (Arena v2)"], ["chat", "Typed chat, scored by the AI"]] },
+      { key: "script", label: "Answer cards script (Arena v2). Words: ROLE, SKILL, WEEK, DAY, INTRO, CALL, TWIST, SAY, CARD, DISCOVERY, MISSION, CLOSE. Parts split by |, Bangla parts optional. CARD 20 | text | text (bn) | reply | reply (bn) | debrief | debrief (bn); on a TWIST, CARD wrong | text | text (bn).", type: "textarea", max: 40000, rows: 18 },
+      { key: "role", label: "Typed chat: who the AI plays (for the AI, not shown to students)", type: "textarea", max: 200 },
+      { key: "setting", label: "Typed chat: the situation, as the student reads it", type: "textarea", max: 700 },
       { key: "setting_bn", label: "The situation (Bangla)", type: "textarea", max: 800 },
-      { key: "goal", label: "The student's goal in this run", type: "textarea", required: true, max: 300 },
+      { key: "goal", label: "Typed chat: the student's goal in this run", type: "textarea", max: 300 },
       { key: "goal_bn", label: "The goal (Bangla)", type: "textarea", max: 360 },
       { key: "opening", label: "The other person's first line (optional)", type: "textarea", max: 300 },
       { key: "opening_bn", label: "First line (Bangla)", type: "textarea", max: 360 },
-      { key: "checks", label: "What a good run does: one check per line, 2 to 6", type: "textarea", required: true, max: 1000 },
+      { key: "checks", label: "Typed chat: what a good run does, one check per line, 2 to 6", type: "textarea", max: 1000 },
       { key: "turns", label: "Student turns", type: "select", options: [["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["8", "8"]] },
       { key: "pass", label: "Pass mark", type: "select", options: [["60", "60"], ["70", "70"], ["80", "80"]] },
     ],
@@ -287,7 +290,7 @@ export function mount(el, sb) {
 
   function fieldHtml(f, val) {
     const id = "f_" + f.key, req = f.required ? " *" : "";
-    if (f.type === "textarea") return `<label for="${id}">${esc(f.label)}${req}</label><textarea id="${id}" maxlength="${f.max || 2000}">${esc(val)}</textarea>`;
+    if (f.type === "textarea") return `<label for="${id}">${esc(f.label)}${req}</label><textarea id="${id}" maxlength="${f.max || 2000}"${f.rows ? ` rows="${f.rows}" style="font-family:ui-monospace,monospace;font-size:12.5px"` : ""}>${esc(val)}</textarea>`;
     if (f.type === "lines") return `<label for="${id}">${esc(f.label)}${req}</label>${f.help ? `<p class="help">${esc(f.help)}</p>` : ""}<textarea id="${id}" style="min-height:160px">${esc(itemsToLines(val, f.parts))}</textarea>`;
     if (f.type === "datetime") return `<label for="${id}">${esc(f.label)}${req}</label><input id="${id}" type="datetime-local" value="${esc(val ? new Date(new Date(val).getTime() + 6 * 3600e3).toISOString().slice(0, 16) : "")}">`;
     if (f.type === "select") return `<label for="${id}">${esc(f.label)}${req}</label><select id="${id}"><option value="">Choose…</option>${f.options.map(([v, l]) => `<option value="${v}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -331,6 +334,7 @@ export function mount(el, sb) {
     $("#back").onclick = () => list(kind);
     // A variation: the same item as a new draft, to change a few things (another audience, another date).
     if ($("#dup")) $("#dup").onclick = () => { const v = read(); form(kind, null, { ...v, title: v.title + " (copy)", status: "draft", starts_on: today() }); };
+    let scriptError = "";
     const read = () => {
       const payload = {};
       for (const f of K.fields) {
@@ -341,6 +345,8 @@ export function mount(el, sb) {
       const audience = {}; for (const n of ["stages", "fields", "goals"]) { const t = ticked(n); if (t.length) audience[n] = t; }
       const dl = K.needsDeadline ? $("#c_deadline").value : "";
       if (p.sent) Object.assign(payload, { sent: p.sent, sent_at: p.sent_at, sent_count: p.sent_count });
+      // Arena v2: the script becomes the scenario the app reads; the script itself is kept to edit later.
+      if (kind === "arena" && payload.format === "scenes") { const c = compileArenaScript(payload.script); scriptError = c.error || ""; if (c.payload) Object.assign(payload, c.payload, { script: payload.script, format: "scenes" }); }
       return {
         kind, title: $("#c_title").value.trim(), title_bn: $("#c_title_bn").value.trim() || null,
         source: $("#c_source").value, partner_name: $("#c_partner").value.trim() || null,
@@ -370,7 +376,12 @@ export function mount(el, sb) {
           if (f.maxItems && x.length > f.maxItems) return `At most ${f.maxItems} lines; split it into two.`;
         }
       }
-      if (kind === "arena") { const n = String(v.payload.checks || "").split("\n").filter((x) => x.trim().length > 2).length; if (n < 2 || n > 6) return "Write 2 to 6 checks, one per line."; }
+      if (kind === "arena" && v.payload.format === "scenes") { if (scriptError) return scriptError; }
+      else if (kind === "arena") {
+        if (!v.payload.format) return "Choose the style.";
+        for (const k of ["role", "setting", "goal"]) if (!v.payload[k]) return `Typed chat needs "${K.fields.find((f) => f.key === k).label}".`;
+        const n = String(v.payload.checks || "").split("\n").filter((x) => x.trim().length > 2).length; if (n < 2 || n > 6) return "Write 2 to 6 checks, one per line.";
+      }
       if (!v.starts_on) return "Add a start date.";
       if (v.ends_on && v.ends_on < v.starts_on) return "The end date is before the start date.";
       if (K.needsEnd && !v.ends_on) return "Wizard notes need an end date, so old facts stop by themselves.";
@@ -385,7 +396,10 @@ export function mount(el, sb) {
       if (kind === "home_card") inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">${esc((v.payload.card_type || "").replace("_", " ").toUpperCase())}${v.partner_name ? " · " + esc(v.partner_name) : ""}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${v.payload.cta_label ? `<span class="pill">${esc(v.payload.cta_label)}</span>` : ""}`;
       if (kind === "radar") { const d = v.deadline_at ? Math.ceil((new Date(v.deadline_at) - Date.now()) / 864e5) : null; inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">DEADLINE RADAR</div><div style="font:700 22px Poppins;color:#e8894f">${d == null ? "?" : d + " days"}</div><b>${esc(v.title)}</b>${bn}<div class="help" style="color:#a9b8ac">${esc(v.payload.organizer)}</div>`; }
       if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
-      if (kind === "arena") { const ch = String(v.payload.checks || "").split("\n").filter((x) => x.trim()); inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">PRACTICE RUN · ${esc(v.payload.turns || 5)} TURNS · PASS ${esc(v.payload.pass || 70)}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.setting)}</p>${v.payload.opening ? `<div class="c"><p style="color:#a9b8ac">${esc(v.payload.opening)}</p></div>` : ""}<p class="help" style="color:#a9b8ac">${ch.length} checks</p>`; }
+      if (kind === "arena" && v.payload.format === "scenes") {
+        const d = v.payload.days || [];
+        inner = scriptError ? `<p style="color:#e8894f">${esc(scriptError)}</p>` : `<div style="font-size:11px;color:#e2c070;font-weight:700">ARENA · ${d.length} DAYS · NO AI</div><b>${esc(v.title)}</b>${bn}${v.payload.role_line ? `<div class="c"><p><span class="pill">Wizard</span> ${esc(v.payload.role_line)}</p></div>` : ""}${d.map((x, i) => `<div class="help" style="color:#eef1e8;margin-top:6px"><b>Day ${i + 1} · ${esc(x.title)}</b></div>${x.calls.map((c) => `<div class="help" style="color:#a9b8ac">${c.twist ? "Twist · " : ""}${esc(c.who)}: ${esc(c.lines[0] || "")} <span style="color:#e2c070">(${c.choices.length} cards)</span></div>`).join("")}${x.discovery_title ? `<div class="help" style="color:#e2c070">Discovery: ${esc(x.discovery_title)}</div>` : ""}`).join("")}`;
+      } else if (kind === "arena") { const ch = String(v.payload.checks || "").split("\n").filter((x) => x.trim()); inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">PRACTICE RUN · ${esc(v.payload.turns || 5)} TURNS · PASS ${esc(v.payload.pass || 70)}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.setting)}</p>${v.payload.opening ? `<div class="c"><p style="color:#a9b8ac">${esc(v.payload.opening)}</p></div>` : ""}<p class="help" style="color:#a9b8ac">${ch.length} checks</p>`; }
       if (kind === "notification") inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">OLIO · ${esc(v.payload.send_at ? new Date(new Date(v.payload.send_at).getTime() + 6 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "time?")}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${p.sent ? `<span class="pill">Sent to ${esc(p.sent_count ?? 0)} students</span>` : ""}`;
       if (kind === "flashcards") { const c = v.payload.cards || []; inner = `<b>${esc(v.title)}</b>${bn}<p>${c.length} cards</p>${c[0] ? `<div class="c"><b>${esc(c[0].front)}</b><p style="color:#a9b8ac">${esc(c[0].back)}</p></div>` : ""}`; }
       if (kind === "wizard_note") inner = `<b>The Wizard will know:</b><p>${esc(v.payload.text)}</p><div class="help" style="color:#a9b8ac">For: ${esc(who(v.audience))} · until ${esc(v.ends_on || "?")}</div>`;
