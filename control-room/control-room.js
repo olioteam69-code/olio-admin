@@ -108,7 +108,7 @@ const KINDS = {
     fields: [
       { key: "body", label: "Text (English)", type: "textarea", required: true, max: 220 },
       { key: "body_bn", label: "Text (Bangla)", type: "textarea", max: 260 },
-      { key: "open", label: "Tapping it opens", type: "select", required: true, options: [["/home", "Home"], ["/home/recall", "Recall (flashcards)"], ["/roads", "Roads"], ["/wizard", "The Wizard"], ["/journal", "Journal"], ["/account/journey", "Your journey"]] },
+      { key: "open", label: "Tapping it opens", type: "select", required: true, options: [["/home", "Home"], ["/home/recall", "Recall (flashcards)"], ["/roads", "Roads"], ["/wizard", "The Wizard"], ["/journal", "Journal"], ["/account/journey", "Your journey"], ["/roads/new/0", "Start a road (ready roads list)"]] },
       { key: "send_at", label: "Send at (Dhaka time)", type: "datetime", required: true },
     ],
   },
@@ -257,6 +257,13 @@ export function mount(el, sb) {
       <p class="help" id="check"></p><p class="err" id="err"></p><button id="go">Save as drafts</button></div>`;
     const $ = (q) => body().querySelector(q);
     $("#back").onclick = () => list(kind);
+    // A push can open one ready road: /roads/ready/<id>. Only app 1.3.4 and later know this page; older apps show an
+    // error page, so use it once most students have updated.
+    if (kind === "notification") (async () => {
+      const { data } = await sb.from("catalog_items").select("id,title").eq("kind", "road_template").eq("status", "published").order("priority", { ascending: false }).limit(60);
+      const sel = $("#f_open"); if (!sel || !data || !data.length) return;
+      sel.insertAdjacentHTML("beforeend", `<optgroup label="One ready road (only app 1.3.4+; older apps show an error)">${data.map((t) => `<option value="/roads/ready/${esc(t.id)}" ${p.open === "/roads/ready/" + t.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</optgroup>`);
+    })();
     const parse = () => {
       const out = [], bad = [];
       $("#lines").value.split("\n").map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
