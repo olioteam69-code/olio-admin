@@ -484,19 +484,33 @@ export function mount(el, sb) {
     const topics = [...new Set((items || []).flatMap((x) => x.topics || []))].sort();
     body().innerHTML = `<div class="bar"><h2 style="flex:1">Brief</h2><input id="q" placeholder="Search headlines" style="max-width:220px">
       <select id="tp" style="max-width:160px"><option value="">All topics</option>${topics.map((t) => `<option>${esc(t)}</option>`).join("")}</select>
-      <label style="width:auto"><input type="checkbox" id="bare" style="width:auto"> Without a note</label></div>
+      <label style="width:auto"><input type="checkbox" id="bare" style="width:auto"> Without a note</label>
+      <label style="width:auto"><input type="checkbox" id="opp" style="width:auto"> Opportunities only</label></div>
+      <p class="help"><b>Radar inbox:</b> tick "Opportunities only" to see scholarships, internships, jobs and study-abroad cards. "To Radar" opens a new Radar deadline filled from the card. Open the source, check the real closing date and the apply link, then publish. Students see it at once, with reminders 7, 3 and 1 days before.</p>
       <p class="help">The Wizard and the dragon say only what you write here. Cards with no note show their one-line summary. Cards leave after 14 days, with their notes.</p>
       <div id="ed"></div><div class="card" id="tbl"></div>
-      <h3>Feeds</h3><div class="card"><table><tr><th>Feed</th><th>Topics</th><th>Last run</th><th>On</th></tr>${(feeds || []).map((f) => `<tr><td><b>${esc(f.name)}</b> <span class="help">${esc(f.type)}</span>${f.note ? `<div class="help">${esc(f.note)}</div>` : ""}</td><td>${esc((f.topics || []).join(", "))}</td><td class="help">${esc(f.last_status || "")} ${f.last_fetched_at ? esc(f.last_fetched_at.slice(0, 16).replace("T", " ")) + " UTC" : ""}</td><td><input type="checkbox" data-feed="${esc(f.id)}" ${f.enabled ? "checked" : ""} style="width:auto" aria-label="Feed on"></td></tr>`).join("")}</table><p class="help">New feeds are added by the team in Supabase (public RSS only). Turning a feed off hides its cards in the app.</p></div>`;
+      <h3>Feeds</h3><div class="card"><table><tr><th>Feed</th><th>Topics</th><th>Last run</th><th>On</th></tr>${(feeds || []).map((f) => `<tr><td><b>${esc(f.name)}</b> <span class="help">${esc(f.type)}</span>${f.note ? `<div class="help">${esc(f.note)}</div>` : ""}</td><td>${esc((f.topics || []).join(", "))}</td><td class="help">${esc(f.last_status || "")} ${f.last_fetched_at ? esc(f.last_fetched_at.slice(0, 16).replace("T", " ")) + " UTC" : ""}</td><td><input type="checkbox" data-feed="${esc(f.id)}" ${f.enabled ? "checked" : ""} style="width:auto" aria-label="Feed on"></td></tr>`).join("")}</table><p class="help">Turning a feed off hides its cards in the app.</p>
+      <h3 style="margin-top:14px">Add a feed</h3><p class="help">Public RSS or Atom feeds only (most news, scholarship and job sites have one: look for "RSS" or add /feed to the site). New cards arrive at the next run (00:30 and 10:30 UTC). A site with no feed can't be added here yet.</p>
+      <div class="grid"><div><label for="nf_name">Name</label><input id="nf_name" maxlength="60" placeholder="e.g. Scholarship Positions"></div><div><label for="nf_url">Feed address (https)</label><input id="nf_url" placeholder="https://example.com/feed/"></div></div>
+      <div class="grid"><div><label for="nf_type">Kind</label><select id="nf_type"><option value="news">News and opportunities</option><option value="job">Job listings</option></select></div>
+      <div><label>Topics (pick 1 to 3)</label><div>${["jobs", "internships", "scholarships", "study_abroad", "business", "startups", "tech", "bangladesh", "world", "science", "climate", "sports"].map((t) => `<label style="width:auto;display:inline-block;margin-right:8px"><input type="checkbox" data-nft="${t}" style="width:auto"> ${t}</label>`).join("")}</div></div></div>
+      <p class="err" id="nf_e"></p><button id="nf_add">Add feed</button></div>`;
     const B = body();
     const table = () => {
-      const q = B.querySelector("#q").value.trim().toLowerCase(), tp = B.querySelector("#tp").value, bare = B.querySelector("#bare").checked;
-      const rows = (items || []).filter((x) => (!q || x.headline.toLowerCase().includes(q)) && (!tp || (x.topics || []).includes(tp)) && (!bare || !notes[x.id]));
+      const q = B.querySelector("#q").value.trim().toLowerCase(), tp = B.querySelector("#tp").value, bare = B.querySelector("#bare").checked, opp = B.querySelector("#opp").checked;
+      const OPP = ["scholarships", "internships", "jobs", "study_abroad"];
+      const rows = (items || []).filter((x) => (!q || x.headline.toLowerCase().includes(q)) && (!tp || (x.topics || []).includes(tp)) && (!bare || !notes[x.id]) && (!opp || x.type === "job" || (x.topics || []).some((t) => OPP.includes(t))));
       B.querySelector("#tbl").innerHTML = rows.length ? `<table><tr><th>Headline</th><th>Topics</th><th>Note</th><th></th></tr>${rows.map((x) => { const n = notes[x.id];
         return `<tr><td><b>${esc(x.headline)}</b><div class="help">${esc(x.source_name)} · ${esc((x.published_at || "").slice(0, 10))}</div></td><td>${esc((x.topics || []).join(", "))}</td>
         <td>${n ? (n.hidden ? "Hidden" : [n.wisdom && "Wisdom", n.dragon_task && "Task", (n.cards || []).length && `${n.cards.length} cards`].filter(Boolean).join(", ") || "Tags only") : "<span class='help'>None</span>"}</td>
-        <td><button class="ghost" data-open="${esc(x.id)}">Open</button></td></tr>`; }).join("")}</table>` : "<p class='help'>Nothing matches.</p>";
+        <td><button class="ghost" data-open="${esc(x.id)}">Open</button> <button class="ghost" data-radar="${esc(x.id)}">To Radar</button></td></tr>`; }).join("")}</table>` : "<p class='help'>Nothing matches.</p>";
       B.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => editor(b.dataset.open)));
+      B.querySelectorAll("[data-radar]").forEach((b) => (b.onclick = () => {
+        const x = items.find((y) => y.id === b.dataset.radar), t = x.topics || [];
+        const type = t.includes("scholarships") || t.includes("study_abroad") ? "scholarship" : t.includes("internships") ? "internship" : t.includes("jobs") || x.type === "job" ? "job" : "event";
+        // No deadline is filled in: the team reads it from the source. Nothing is guessed.
+        form("radar", null, { title: x.headline.slice(0, 90), payload: { radar_type: type, organizer: (x.source_name || "").slice(0, 80), link: x.source_url, note: (x.summary || "").slice(0, 140), add_step: "no" } });
+      }));
     };
     const editor = (id) => {
       const x = items.find((y) => y.id === id), n = notes[id] || {};
@@ -534,12 +548,24 @@ export function mount(el, sb) {
       };
       ed.scrollIntoView({ behavior: "smooth" });
     };
-    B.querySelector("#q").oninput = table; B.querySelector("#tp").onchange = table; B.querySelector("#bare").onchange = table;
+    B.querySelector("#q").oninput = table; B.querySelector("#tp").onchange = table; B.querySelector("#bare").onchange = table; B.querySelector("#opp").onchange = table;
     B.querySelectorAll("[data-feed]").forEach((c) => (c.onchange = async () => {
       if (!confirm(`${c.checked ? "Turn on" : "Turn off"} this feed for every student?`)) { c.checked = !c.checked; return; }
       const { error: e } = await sb.from("brief_source").update({ enabled: c.checked }).eq("id", c.dataset.feed);
       if (e) { alert("Could not save: " + e.message); c.checked = !c.checked; }
     }));
+    B.querySelector("#nf_add").onclick = async () => {
+      const name = B.querySelector("#nf_name").value.trim(), url = B.querySelector("#nf_url").value.trim(), type = B.querySelector("#nf_type").value;
+      const topics = [...B.querySelectorAll("[data-nft]:checked")].map((c) => c.dataset.nft);
+      const e = B.querySelector("#nf_e");
+      if (!name) return (e.textContent = "Give the feed a name.");
+      if (!/^https:\/\/[^\s]+$/.test(url)) return (e.textContent = "The feed address must start with https://");
+      if (topics.length < 1 || topics.length > 3) return (e.textContent = "Pick 1 to 3 topics.");
+      const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "feed") + "-" + Math.random().toString(36).slice(2, 6);
+      const { error: err } = await sb.from("brief_source").insert({ id, name, type, feed_url: url, topics, enabled: true });
+      if (err) return (e.textContent = "Could not add: " + err.message);
+      brief();
+    };
     table();
     if (open) editor(open);
   }
