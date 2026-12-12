@@ -184,7 +184,7 @@ export function mount(el, sb) {
 
   function shell(email) {
     el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
-      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="health">Health</button></div><div id="body"></div>`;
+      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="brief">Brief</button><button data-t="health">Health</button></div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
     el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
     draw();
@@ -195,6 +195,7 @@ export function mount(el, sb) {
     if (tab === "ai") return aiSettings();
     if (tab === "plans") return plans();
     if (tab === "health") return health();
+    if (tab === "brief") return brief();
     list(tab);
   }
 
@@ -454,6 +455,86 @@ export function mount(el, sb) {
       const { error: e } = await sb.from("plan_limits").update({ wizard_per_day: w, grade_per_day: gr, open_roads: g("open_roads") ? parseInt(g("open_roads"), 10) : null, updated_at: new Date().toISOString() }).eq("plan", card.dataset.plan);
       err.textContent = e ? "Could not save: " + e.message : "Saved.";
     }));
+  }
+
+  // Brief: the news cards the brief-fetch job brings in (last 3 days). The team writes what the Wizard says (wisdom),
+  // the dragon's task and the cards "Keep it" puts into recall, in public.brief_note. The app shows exactly that and
+  // generates nothing; with no note it shows the card's own one-line summary. Hide takes a card out of the app.
+  async function brief(open) {
+    body().innerHTML = "<p>Loading…</p>";
+    const since = new Date(Date.now() - 3 * 86400000).toISOString();
+    const [{ data: items, error }, { data: feeds }] = await Promise.all([
+      sb.from("brief_item").select("id,type,headline,summary,source_name,source_url,published_at,topics").gte("published_at", since).order("published_at", { ascending: false }).limit(200),
+      sb.from("brief_source").select("id,name,type,topics,enabled,last_status,last_fetched_at,note").order("name"),
+    ]);
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    const ids = (items || []).map((x) => x.id);
+    const notes = {};
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data } = await sb.from("brief_note").select("*").in("item_id", ids.slice(i, i + 100));
+      (data || []).forEach((n) => (notes[n.item_id] = n));
+    }
+    const topics = [...new Set((items || []).flatMap((x) => x.topics || []))].sort();
+    body().innerHTML = `<div class="bar"><h2 style="flex:1">Brief</h2><input id="q" placeholder="Search headlines" style="max-width:220px">
+      <select id="tp" style="max-width:160px"><option value="">All topics</option>${topics.map((t) => `<option>${esc(t)}</option>`).join("")}</select>
+      <label style="width:auto"><input type="checkbox" id="bare" style="width:auto"> Without a note</label></div>
+      <p class="help">The Wizard and the dragon say only what you write here. Cards with no note show their one-line summary. Cards leave after 14 days, with their notes.</p>
+      <div id="ed"></div><div class="card" id="tbl"></div>
+      <h3>Feeds</h3><div class="card"><table><tr><th>Feed</th><th>Topics</th><th>Last run</th><th>On</th></tr>${(feeds || []).map((f) => `<tr><td><b>${esc(f.name)}</b> <span class="help">${esc(f.type)}</span>${f.note ? `<div class="help">${esc(f.note)}</div>` : ""}</td><td>${esc((f.topics || []).join(", "))}</td><td class="help">${esc(f.last_status || "")} ${f.last_fetched_at ? esc(f.last_fetched_at.slice(0, 16).replace("T", " ")) + " UTC" : ""}</td><td><input type="checkbox" data-feed="${esc(f.id)}" ${f.enabled ? "checked" : ""} style="width:auto" aria-label="Feed on"></td></tr>`).join("")}</table><p class="help">New feeds are added by the team in Supabase (public RSS only). Turning a feed off hides its cards in the app.</p></div>`;
+    const B = body();
+    const table = () => {
+      const q = B.querySelector("#q").value.trim().toLowerCase(), tp = B.querySelector("#tp").value, bare = B.querySelector("#bare").checked;
+      const rows = (items || []).filter((x) => (!q || x.headline.toLowerCase().includes(q)) && (!tp || (x.topics || []).includes(tp)) && (!bare || !notes[x.id]));
+      B.querySelector("#tbl").innerHTML = rows.length ? `<table><tr><th>Headline</th><th>Topics</th><th>Note</th><th></th></tr>${rows.map((x) => { const n = notes[x.id];
+        return `<tr><td><b>${esc(x.headline)}</b><div class="help">${esc(x.source_name)} · ${esc((x.published_at || "").slice(0, 10))}</div></td><td>${esc((x.topics || []).join(", "))}</td>
+        <td>${n ? (n.hidden ? "Hidden" : [n.wisdom && "Wisdom", n.dragon_task && "Task", (n.cards || []).length && `${n.cards.length} cards`].filter(Boolean).join(", ") || "Tags only") : "<span class='help'>None</span>"}</td>
+        <td><button class="ghost" data-open="${esc(x.id)}">Open</button></td></tr>`; }).join("")}</table>` : "<p class='help'>Nothing matches.</p>";
+      B.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => editor(b.dataset.open)));
+    };
+    const editor = (id) => {
+      const x = items.find((y) => y.id === id), n = notes[id] || {};
+      const lines = (n.cards || []).map((c) => [c.front, c.back, c.front_bn || "", c.back_bn || ""].join(" | ")).join("\n");
+      const ed = B.querySelector("#ed");
+      ed.innerHTML = `<div class="card"><h3>${esc(x.headline)}</h3><p class="help">${esc(x.summary || "")} <a href="${esc(x.source_url)}" target="_blank" rel="noopener">Source</a></p>
+        <div class="grid">
+          <div><label>The Wizard's wisdom (English, up to 400)</label><textarea data-k="wisdom" maxlength="400">${esc(n.wisdom || "")}</textarea></div>
+          <div><label>The Wizard's wisdom (Bangla)</label><textarea data-k="wisdom_bn" maxlength="500">${esc(n.wisdom_bn || "")}</textarea></div>
+          <div><label>The dragon's task (English, up to 200)</label><textarea data-k="dragon_task" maxlength="200">${esc(n.dragon_task || "")}</textarea></div>
+          <div><label>The dragon's task (Bangla)</label><textarea data-k="dragon_task_bn" maxlength="260">${esc(n.dragon_task_bn || "")}</textarea></div>
+        </div>
+        <label>Recall cards, up to 5, one per line: front | back | front (Bangla) | back (Bangla)</label><textarea data-k="cards" rows="4">${esc(lines)}</textarea>
+        <label>Extra words for the dragon to match roads (comma between), e.g. ielts, cv, bcs</label><input data-k="tags" value="${esc((n.tags || []).join(", "))}">
+        <label style="width:auto"><input type="checkbox" data-k="hidden" style="width:auto" ${n.hidden ? "checked" : ""}> Hide this card in the app</label>
+        <p class="help">Write only what the source says. No dates, fees, prizes or links that are not in the article.</p>
+        <p class="err" id="e"></p><button id="save">Save note</button> ${notes[id] ? `<button class="ghost" id="del">Remove note</button>` : ""} <button class="ghost" id="close">Close</button></div>`;
+      const v = (k) => ed.querySelector(`[data-k="${k}"]`);
+      ed.querySelector("#close").onclick = () => (ed.innerHTML = "");
+      ed.querySelector("#save").onclick = async () => {
+        const cards = v("cards").value.split("\n").map((l) => l.split("|").map((p) => p.trim())).filter((p) => p[0] && p[1]).map(([front, back, front_bn, back_bn]) => ({ front, back, ...(front_bn ? { front_bn } : {}), ...(back_bn ? { back_bn } : {}) }));
+        if (cards.length > 5) { ed.querySelector("#e").textContent = "Up to 5 cards."; return; }
+        const row = { item_id: id, wisdom: v("wisdom").value.trim() || null, wisdom_bn: v("wisdom_bn").value.trim() || null, dragon_task: v("dragon_task").value.trim() || null, dragon_task_bn: v("dragon_task_bn").value.trim() || null,
+          cards, tags: v("tags").value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 12), hidden: v("hidden").checked, updated_at: new Date().toISOString() };
+        const { data, error: e } = await sb.from("brief_note").upsert(row).select().single();
+        if (e) { ed.querySelector("#e").textContent = "Could not save: " + e.message; return; }
+        notes[id] = data; ed.querySelector("#e").textContent = "Saved. Phones pick it up within about 30 minutes."; table();
+      };
+      const del = ed.querySelector("#del");
+      if (del) del.onclick = async () => {
+        if (!confirm("Remove the team's note from this card?")) return;
+        const { error: e } = await sb.from("brief_note").delete().eq("item_id", id);
+        if (e) { ed.querySelector("#e").textContent = "Could not remove: " + e.message; return; }
+        delete notes[id]; ed.innerHTML = ""; table();
+      };
+      ed.scrollIntoView({ behavior: "smooth" });
+    };
+    B.querySelector("#q").oninput = table; B.querySelector("#tp").onchange = table; B.querySelector("#bare").onchange = table;
+    B.querySelectorAll("[data-feed]").forEach((c) => (c.onchange = async () => {
+      if (!confirm(`${c.checked ? "Turn on" : "Turn off"} this feed for every student?`)) { c.checked = !c.checked; return; }
+      const { error: e } = await sb.from("brief_source").update({ enabled: c.checked }).eq("id", c.dataset.feed);
+      if (e) { alert("Could not save: " + e.message); c.checked = !c.checked; }
+    }));
+    table();
+    if (open) editor(open);
   }
 
   // Health: one Dhaka day's numbers (olio_health, admins only) and the latest alerts. The same numbers go to the team
