@@ -1,6 +1,7 @@
 /* Olio control room (Phase 1 of the 2 Dec build plan).
    One page to push content into the app without an update: Home cards, Deadline Radar, flashcard decks,
-   Wizard notes, and the AI settings per job. Everything is a row in public.catalog_items (or public.ai_settings);
+   Wizard notes, and the AI settings per job. Everything is a row in public.catalog_items (or public.ai_settings, or
+   public.app_config for the Plus price and the Wizard's time and questions);
    each kind's fields are described once in KINDS below, and the forms are drawn from that, so a new kind of content
    is a new entry here, not a new page.
    Security: every write is checked by Row Level Security with public.is_admin(). Every change is kept in
@@ -77,9 +78,12 @@ const KINDS = {
     label: "Road templates", one: "Road template",
     help: "A ready road. When a student's answers fit (set the Goal under Who sees it), Olio builds their road from this at once instead of asking the AI; the AI still writes each step's content when it opens. Blanks: {field}, {university}, {goal}.",
     fields: [
-      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform"], required: true, minItems: 3, maxItems: 12,
-        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
+      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform", "lesson", "flashcards", "speak"], required: true, minItems: 3, maxItems: 12,
+        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. App 1.4.0 and later also: lesson + the text in the last part (\" // \" starts a new paragraph; the link can be a picture, a YouTube video or a page). flashcards + a deck's title in the last part: cards to turn over. speak + what to say as the task, and the words they must use as checks: the phone listens. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
       { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when | task", type: "lines", parts: ["title", "done_when", "task"], need: ["title"] },
+      { key: "puzzles", label: "Puzzles (optional, app 1.4.0 and later): one per line, as  step number | order, match, gap or pick | question | ...", type: "lines", parts: ["step", "type", "question", "x", "y", "z"], need: ["step", "type", "question", "x"],
+        help: "At least 3 lines per step; that step becomes a puzzle the phone checks. order | question | the words in the right order, separated by ;   match | question | left = right; left = right; left = right   gap | question | a sentence with ___ | the words to pick from, separated by ; | the right word   pick | question | the choices, separated by ; | the right choice. Example:  3 | gap | Fill the gap | Profit is income minus ___. | costs; assets | costs" },
+      { key: "puzzles_bn", label: "Bangla puzzles (optional, same format)", type: "lines", parts: ["step", "type", "question", "x", "y", "z"], need: ["step", "type", "question", "x"] },
       { key: "minutes", label: "Time a day it expects", type: "select", options: [["20", "About 20 minutes"], ["45", "About 45 minutes"], ["90", "About 90 minutes"]] },
       { key: "days", label: "Days it usually takes (optional)", type: "text", max: 4 },
     ],
@@ -378,10 +382,33 @@ export function mount(el, sb) {
           if (x.some((c) => c.link && !/^https:\/\//.test(c.link))) return "Step links must start with https://";
           if (f.kinds) {
             const c = x.findIndex((c) => c.kind === "compare" && !c.extra); if (c >= 0) return `Line ${c + 1}: a compare step needs what the senior did (the last part).`;
-            const t = x.findIndex((c) => c.task && (c.checks || "").split(";").filter((y) => y.trim().length > 2).length < 2); if (t >= 0) return `Line ${t + 1}: a task needs at least 2 checks, separated by ;`;
+            const ls = x.findIndex((c) => c.kind === "lesson" && !c.extra); if (ls >= 0) return `Line ${ls + 1}: a lesson needs its text (the last part).`;
+            const fc = x.findIndex((c) => c.kind === "flashcards" && !c.extra); if (fc >= 0) return `Line ${fc + 1}: a flashcards step needs a deck's title (the last part).`;
+            const sp = x.findIndex((c) => c.kind === "speak" && !c.task); if (sp >= 0) return `Line ${sp + 1}: a speak step needs what to say (the task part).`;
+            const t = x.findIndex((c) => c.kind !== "speak" && c.task && (c.checks || "").split(";").filter((y) => y.trim().length > 2).length < 2); if (t >= 0) return `Line ${t + 1}: a task needs at least 2 checks, separated by ;`;
           }
           if (f.minItems && x.length && x.length < f.minItems) return `At least ${f.minItems} lines.`;
           if (f.maxItems && x.length > f.maxItems) return `At most ${f.maxItems} lines; split it into two.`;
+        }
+      }
+      if (kind === "road_template") {
+        const n = (v.payload.steps || []).length;
+        for (const key of ["puzzles", "puzzles_bn"]) {
+          const ps = v.payload[key] || [];
+          const semi = (t) => String(t || "").split(";").map((y) => y.trim()).filter(Boolean);
+          for (const [i, p] of ps.entries()) {
+            const at = `${key === "puzzles" ? "Puzzles" : "Bangla puzzles"}, line ${i + 1}`;
+            const st = parseInt(p.step, 10), ty = String(p.type || "").toLowerCase();
+            p.type = ty;
+            if (!(st >= 1 && st <= n)) return `${at}: the step number must be 1 to ${n}.`;
+            if (ty === "order" && (semi(p.x).length < 3 || semi(p.x).length > 9)) return `${at}: put 3 to 9 words in order, separated by ;`;
+            else if (ty === "match" && (semi(p.x).filter((y) => y.includes("=")).length < 3 || semi(p.x).length > 5)) return `${at}: write 3 to 5 pairs as left = right, separated by ;`;
+            else if (ty === "gap" && (!String(p.x).includes("___") || semi(p.y).length < 2 || !semi(p.y).includes(String(p.z || "").trim()))) return `${at}: a gap needs a sentence with ___, 2 or more words to pick from, and the right word among them.`;
+            else if (ty === "pick" && (semi(p.x).length < 2 || !semi(p.x).includes(String(p.y || "").trim()))) return `${at}: a pick needs 2 or more choices and the right one among them.`;
+            else if (!["order", "match", "gap", "pick"].includes(ty)) return `${at}: the type must be order, match, gap or pick.`;
+          }
+          const per = {}; ps.forEach((p) => (per[p.step] = (per[p.step] || 0) + 1));
+          const few = Object.entries(per).find(([, c]) => c < 3); if (few) return `Step ${few[0]} has ${few[1]} puzzle line${few[1] === 1 ? "" : "s"}; a puzzle step needs at least 3.`;
         }
       }
       if (kind === "arena" && v.payload.format === "scenes") { if (scriptError) return scriptError; }
@@ -403,7 +430,7 @@ export function mount(el, sb) {
       let inner = "";
       if (kind === "home_card") inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">${esc((v.payload.card_type || "").replace("_", " ").toUpperCase())}${v.partner_name ? " · " + esc(v.partner_name) : ""}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${v.payload.cta_label ? `<span class="pill">${esc(v.payload.cta_label)}</span>` : ""}`;
       if (kind === "radar") { const d = v.deadline_at ? Math.ceil((new Date(v.deadline_at) - Date.now()) / 864e5) : null; inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">DEADLINE RADAR</div><div style="font:700 22px Poppins;color:#e8894f">${d == null ? "?" : d + " days"}</div><b>${esc(v.title)}</b>${bn}<div class="help" style="color:#a9b8ac">${esc(v.payload.organizer)}</div>`; }
-      if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
+      if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM", lesson: "LESSON", flashcards: "CARDS", speak: "SPEAK" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
       if (kind === "arena" && v.payload.format === "scenes") {
         const d = v.payload.days || [];
         inner = scriptError ? `<p style="color:#e8894f">${esc(scriptError)}</p>` : `<div style="font-size:11px;color:#e2c070;font-weight:700">ARENA · ${d.length} DAYS · NO AI</div><b>${esc(v.title)}</b>${bn}${v.payload.role_line ? `<div class="c"><p><span class="pill">Wizard</span> ${esc(v.payload.role_line)}</p></div>` : ""}${d.map((x, i) => `<div class="help" style="color:#eef1e8;margin-top:6px"><b>Day ${i + 1} · ${esc(x.title)}</b></div>${x.calls.map((c) => `<div class="help" style="color:#a9b8ac">${c.twist ? "Twist · " : ""}${esc(c.who)}: ${esc(c.lines[0] || "")} <span style="color:#e2c070">(${c.choices.length} cards)</span></div>`).join("")}${x.discovery_title ? `<div class="help" style="color:#e2c070">Discovery: ${esc(x.discovery_title)}</div>` : ""}`).join("")}`;
@@ -462,6 +489,57 @@ export function mount(el, sb) {
       const { error: e } = await sb.from("plan_limits").update({ wizard_per_day: w, grade_per_day: gr, open_roads: g("open_roads") ? parseInt(g("open_roads"), 10) : null, updated_at: new Date().toISOString() }).eq("plan", card.dataset.plan);
       err.textContent = e ? "Could not save: " + e.message : "Saved.";
     }));
+    appSettings();
+  }
+  // App settings (public.app_config, 27 Dec): the Plus price, the Wizard's talk time a day and his ready questions.
+  // Phones get them through my_plan(); app 1.4.0 and later reads them. An empty box keeps the app's own default.
+  async function appSettings() {
+    const box = document.createElement("div");
+    box.className = "card";
+    body().appendChild(box);
+    const { data, error } = await sb.from("app_config").select("key,value");
+    if (error) { box.innerHTML = `<p class="err">Could not load the app settings: ${esc(error.message)}</p>`; return; }
+    const cur = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+    const str = (k) => (cur[k] == null ? "" : String(cur[k]));
+    const prompts = (Array.isArray(cur.wizard_prompts) ? cur.wizard_prompts : []).flatMap((c) => (c.prompts || []).map((q) => [c.en, c.bn || "", q.en, q.bn || ""].join(" | ").replace(/( \| )+$/, ""))).join("\n");
+    box.innerHTML = `<h3>App settings</h3><p class="help">For app 1.4.0 and later. Leave a box empty to keep the app's own default: no price shown, 60 seconds of Wizard time a day on Free, no limit on Plus, the built-in questions.</p>
+      <div class="grid">
+        <div><label for="as_price">Plus price, as students read it</label><input id="as_price" maxlength="60" placeholder="250 taka a month" value="${esc(str("plus_price"))}"></div>
+        <div><label for="as_price_bn">Plus price (Bangla)</label><input id="as_price_bn" maxlength="60" value="${esc(str("plus_price_bn"))}"></div>
+        <div><label for="as_free">Wizard seconds a day, Free</label><input id="as_free" type="number" min="10" max="86400" placeholder="60" value="${esc(str("wizard_seconds_free"))}"></div>
+        <div><label for="as_plus">Wizard seconds a day, Plus (0 = no limit)</label><input id="as_plus" type="number" min="0" max="86400" value="${esc(str("wizard_seconds_plus"))}"></div>
+      </div>
+      <label for="as_prompts">The Wizard's ready questions: one per line, as  category | category (Bangla) | question | question (Bangla)</label>
+      <p class="help">Lines with the same category go together, in this order. Empty keeps the built-in questions. Example:  Exams | পরীক্ষা | Quiz me on chapter 1 | প্রথম অধ্যায় থেকে প্রশ্ন করো</p>
+      <textarea id="as_prompts" style="min-height:160px">${esc(prompts)}</textarea>
+      <p class="err"></p><button id="as_save">Save app settings</button>`;
+    box.querySelector("#as_save").onclick = async () => {
+      const g = (id) => box.querySelector(id).value.trim();
+      const err = box.querySelector(".err");
+      const cats = [];
+      for (const [i, l] of g("#as_prompts").split("\n").map((x) => x.trim()).filter(Boolean).entries()) {
+        const [en, bn, q, qbn] = l.split("|").map((x) => x.trim());
+        if (!en || !q) { err.textContent = `Question line ${i + 1} needs a category and a question.`; return; }
+        let c = cats.find((x) => x.en === en);
+        if (!c) { c = { id: en.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "c" + cats.length, en, bn: bn || "", prompts: [] }; cats.push(c); }
+        c.prompts.push({ en: q, bn: qbn || "" });
+      }
+      const free = g("#as_free"), plus = g("#as_plus");
+      if (free && !(parseInt(free, 10) >= 10)) { err.textContent = "Free Wizard seconds must be 10 or more."; return; }
+      if (plus && !(parseInt(plus, 10) >= 0)) { err.textContent = "Plus Wizard seconds must be 0 or more."; return; }
+      const want = {
+        plus_price: g("#as_price") || null, plus_price_bn: g("#as_price_bn") || null,
+        wizard_seconds_free: free ? parseInt(free, 10) : null, wizard_seconds_plus: plus ? parseInt(plus, 10) : null,
+        wizard_prompts: cats.length ? cats : null,
+      };
+      if (!confirm("Change these settings for every student with app 1.4.0 or later?")) return;
+      const up = Object.entries(want).filter(([, v]) => v !== null).map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
+      const gone = Object.entries(want).filter(([, v]) => v === null).map(([k]) => k);
+      const a = up.length ? await sb.from("app_config").upsert(up) : { error: null };
+      const b = gone.length ? await sb.from("app_config").delete().in("key", gone) : { error: null };
+      const e = a.error || b.error;
+      err.textContent = e ? "Could not save: " + e.message : "Saved. Phones pick it up the next time they open Olio.";
+    };
   }
 
   // Brief: the news cards the brief-fetch job brings in (last 3 days). The team writes what the Wizard says (wisdom),
