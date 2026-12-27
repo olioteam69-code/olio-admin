@@ -78,8 +78,8 @@ const KINDS = {
     label: "Road templates", one: "Road template",
     help: "A ready road. When a student's answers fit (set the Goal under Who sees it), Olio builds their road from this at once instead of asking the AI; the AI still writes each step's content when it opens. Blanks: {field}, {university}, {goal}.",
     fields: [
-      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform", "lesson", "flashcards", "speak"], required: true, minItems: 3, maxItems: 12,
-        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. App 1.4.0 and later also: lesson + the text in the last part (\" // \" starts a new paragraph; the link can be a picture, a YouTube video or a page). flashcards + a deck's title in the last part: cards to turn over. speak + what to say as the task, and the words they must use as checks: the phone listens. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
+      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform", "lesson", "flashcards", "speak", "proof"], required: true, minItems: 3, maxItems: 12,
+        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. App 1.4.0 and later also: lesson + the text in the last part (\" // \" starts a new paragraph; the link can be a picture, a YouTube video or a page). flashcards + a deck's title in the last part: cards to turn over. speak + what to say as the task, and the words they must use as checks: the phone listens. proof + the real task as the task, and what a checker looks for as checks: the student sends a note, link or file, and it is checked in the Proof tab. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
       { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when | task", type: "lines", parts: ["title", "done_when", "task"], need: ["title"] },
       { key: "puzzles", label: "Puzzles (optional, app 1.4.0 and later): one per line, as  step number | order, match, gap or pick | question | ...", type: "lines", parts: ["step", "type", "question", "x", "y", "z"], need: ["step", "type", "question", "x"],
         help: "At least 3 lines per step; that step becomes a puzzle the phone checks. order | question | the words in the right order, separated by ;   match | question | left = right; left = right; left = right   gap | question | a sentence with ___ | the words to pick from, separated by ; | the right word   pick | question | the choices, separated by ; | the right choice. Example:  3 | gap | Fill the gap | Profit is income minus ___. | costs; assets | costs" },
@@ -167,6 +167,7 @@ export function mount(el, sb) {
   if (!document.getElementById("ocr-css")) { const s = document.createElement("style"); s.id = "ocr-css"; s.textContent = css; document.head.appendChild(s); }
   el.classList.add("ocr");
   let tab = "home_card";
+  let admin = false;
   start();
 
   async function start() {
@@ -178,7 +179,11 @@ export function mount(el, sb) {
       return;
     }
     const { data: ok } = await sb.rpc("is_admin");
+    admin = !!ok;
     if (!ok) {
+      // Checkers who are not admins (seniors) get the Proof tab only.
+      const { data: checker } = await sb.rpc("is_proof_reviewer");
+      if (checker) { tab = "proof"; shell(session.user.email, true); return; }
       el.innerHTML = `<h1>Olio control room</h1><p>This account (${esc(session.user.email)}) is not an Olio admin.</p><button class="ghost" id="out">Sign out</button>`;
       el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
       return;
@@ -186,9 +191,12 @@ export function mount(el, sb) {
     shell(session.user.email);
   }
 
-  function shell(email) {
+  function shell(email, checkerOnly = false) {
+    const tabs = checkerOnly
+      ? `<button data-t="proof">Proof</button>`
+      : `${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="proof">Proof</button><button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="brief">Brief</button><button data-t="health">Health</button>`;
     el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
-      <div class="tabs">${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="brief">Brief</button><button data-t="health">Health</button></div><div id="body"></div>`;
+      <div class="tabs">${tabs}</div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
     el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
     draw();
@@ -200,6 +208,7 @@ export function mount(el, sb) {
     if (tab === "plans") return plans();
     if (tab === "health") return health();
     if (tab === "brief") return brief();
+    if (tab === "proof") return proof();
     list(tab);
   }
 
@@ -385,7 +394,8 @@ export function mount(el, sb) {
             const ls = x.findIndex((c) => c.kind === "lesson" && !c.extra); if (ls >= 0) return `Line ${ls + 1}: a lesson needs its text (the last part).`;
             const fc = x.findIndex((c) => c.kind === "flashcards" && !c.extra); if (fc >= 0) return `Line ${fc + 1}: a flashcards step needs a deck's title (the last part).`;
             const sp = x.findIndex((c) => c.kind === "speak" && !c.task); if (sp >= 0) return `Line ${sp + 1}: a speak step needs what to say (the task part).`;
-            const t = x.findIndex((c) => c.kind !== "speak" && c.task && (c.checks || "").split(";").filter((y) => y.trim().length > 2).length < 2); if (t >= 0) return `Line ${t + 1}: a task needs at least 2 checks, separated by ;`;
+            const pr = x.findIndex((c) => c.kind === "proof" && !c.task); if (pr >= 0) return `Line ${pr + 1}: a proof step needs the real task (the task part).`;
+            const t = x.findIndex((c) => c.kind !== "speak" && c.kind !== "proof" && c.task && (c.checks || "").split(";").filter((y) => y.trim().length > 2).length < 2); if (t >= 0) return `Line ${t + 1}: a task needs at least 2 checks, separated by ;`;
           }
           if (f.minItems && x.length && x.length < f.minItems) return `At least ${f.minItems} lines.`;
           if (f.maxItems && x.length > f.maxItems) return `At most ${f.maxItems} lines; split it into two.`;
@@ -430,7 +440,7 @@ export function mount(el, sb) {
       let inner = "";
       if (kind === "home_card") inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">${esc((v.payload.card_type || "").replace("_", " ").toUpperCase())}${v.partner_name ? " · " + esc(v.partner_name) : ""}</div><b>${esc(v.title)}</b>${bn}<p>${esc(v.payload.body)}</p>${v.payload.cta_label ? `<span class="pill">${esc(v.payload.cta_label)}</span>` : ""}`;
       if (kind === "radar") { const d = v.deadline_at ? Math.ceil((new Date(v.deadline_at) - Date.now()) / 864e5) : null; inner = `<div style="font-size:11px;color:#a9b8ac;font-weight:700">DEADLINE RADAR</div><div style="font:700 22px Poppins;color:#e8894f">${d == null ? "?" : d + " days"}</div><b>${esc(v.title)}</b>${bn}<div class="help" style="color:#a9b8ac">${esc(v.payload.organizer)}</div>`; }
-      if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM", lesson: "LESSON", flashcards: "CARDS", speak: "SPEAK" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
+      if (kind === "road_template") { const st = v.payload.steps || []; const tag = { do: "DO", learn: "LEARN", compare: "COMPARE", perform: "PERFORM", lesson: "LESSON", flashcards: "CARDS", speak: "SPEAK", proof: "PROOF" }; inner = `<div style="font-size:11px;color:#e2c070;font-weight:700">ROAD</div><b>${esc(v.title)}</b>${bn}<p>${st.length} steps</p>${st.map((c, i) => `<div class="help" style="color:#eef1e8">${i + 1}. <span style="color:#e2c070">${esc(tag[String(c.kind).toLowerCase()] || "?")}</span> ${esc(c.title)}</div>`).join("")}`; }
       if (kind === "arena" && v.payload.format === "scenes") {
         const d = v.payload.days || [];
         inner = scriptError ? `<p style="color:#e8894f">${esc(scriptError)}</p>` : `<div style="font-size:11px;color:#e2c070;font-weight:700">ARENA · ${d.length} DAYS · NO AI</div><b>${esc(v.title)}</b>${bn}${v.payload.role_line ? `<div class="c"><p><span class="pill">Wizard</span> ${esc(v.payload.role_line)}</p></div>` : ""}${d.map((x, i) => `<div class="help" style="color:#eef1e8;margin-top:6px"><b>Day ${i + 1} · ${esc(x.title)}</b></div>${x.calls.map((c) => `<div class="help" style="color:#a9b8ac">${c.twist ? "Twist · " : ""}${esc(c.who)}: ${esc(c.lines[0] || "")} <span style="color:#e2c070">(${c.choices.length} cards)</span></div>`).join("")}${x.discovery_title ? `<div class="help" style="color:#e2c070">Discovery: ${esc(x.discovery_title)}</div>` : ""}`).join("")}`;
@@ -491,6 +501,63 @@ export function mount(el, sb) {
     }));
     appSettings();
   }
+  // Proof (27 Dec): real tasks students did, sent from a proof step in app 1.4.0 and later (public.proof_submissions).
+  // Admins and checkers (public.proof_reviewers) pass a proof or send it back with a note the student reads in the
+  // step. A pass marks the step done when the student next opens it. Files open through a link that works 10 minutes.
+  async function proof(show = "waiting") {
+    body().innerHTML = "<p>Loading…</p>";
+    let q = sb.from("proof_submissions").select("id,road_title,step_title,task,checks,note,link,file_path,file_name,status,reviewer_note,created_at,reviewed_at").order("created_at", { ascending: show === "waiting" }).limit(50);
+    q = show === "waiting" ? q.eq("status", "waiting") : q.neq("status", "waiting");
+    const { data, error } = await q;
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    const when = (t) => (t ? new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+    body().innerHTML = `<h2>Proof</h2><p class="help">Real tasks students sent from a proof step. Pass it, or send it back with a note that says what to fix. The student sees your note in the step.</p>
+      <div class="bar"><button class="${show === "waiting" ? "" : "ghost"}" data-show="waiting">Waiting</button><button class="${show === "done" ? "" : "ghost"}" data-show="done">Checked</button>${admin ? `<span style="flex:1"></span><button class="ghost" id="pf_people">Checkers</button>` : ""}</div>
+      <div id="pf_people_box"></div>
+      ${data.length ? "" : `<p class="help">${show === "waiting" ? "Nothing is waiting." : "Nothing checked yet."}</p>`}
+      ${data.map((r) => `<div class="card" data-id="${esc(r.id)}">
+        <div class="help">${esc(r.road_title)} · sent ${esc(when(r.created_at))}${r.reviewed_at ? " · checked " + esc(when(r.reviewed_at)) : ""}</div>
+        <h3>${esc(r.step_title)}</h3>
+        ${r.task ? `<p><b>Task:</b> ${esc(r.task)}</p>` : ""}
+        ${(r.checks || []).length ? `<p class="help">Look for: ${(r.checks || []).map(esc).join(" · ")}</p>` : ""}
+        ${r.note ? `<p style="white-space:pre-wrap;background:#f3f6f1;border-radius:12px;padding:10px">${esc(r.note)}</p>` : ""}
+        ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.link)}</a></p>` : ""}
+        ${r.file_path ? `<p><button class="ghost" data-file="${esc(r.file_path)}">Open ${esc(r.file_name || "the file")}</button></p>` : ""}
+        ${r.status === "waiting" ? `<label>Note for the student (needed to send it back)</label><textarea data-k="note" maxlength="1500" style="min-height:70px"></textarea>
+          <p class="err"></p><div class="bar"><button data-do="passed">Pass</button><button class="ghost" data-do="returned">Send back</button></div>`
+        : `<p><b>${r.status === "passed" ? "Passed" : "Sent back"}</b>${r.reviewer_note ? ": " + esc(r.reviewer_note) : ""}</p>`}
+      </div>`).join("")}`;
+    body().querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => proof(b.dataset.show)));
+    body().querySelectorAll("[data-file]").forEach((b) => (b.onclick = async () => {
+      const { data: u, error: e } = await sb.storage.from("student-uploads").createSignedUrl(b.dataset.file, 600);
+      if (e) { alert("Could not open the file: " + e.message); return; }
+      window.open(u.signedUrl, "_blank", "noopener");
+    }));
+    body().querySelectorAll("[data-do]").forEach((b) => (b.onclick = async () => {
+      const card = b.closest("[data-id]");
+      const note = card.querySelector('[data-k="note"]').value.trim();
+      const err = card.querySelector(".err");
+      if (b.dataset.do === "returned" && !note) { err.textContent = "Write what the student should fix."; return; }
+      const { error: e } = await sb.rpc("review_proof", { p_id: card.dataset.id, p_status: b.dataset.do, p_note: note || null });
+      if (e) { err.textContent = e.message.includes("not_waiting") ? "Someone already checked this one." : "Could not save: " + e.message; return; }
+      card.remove();
+    }));
+    const pp = body().querySelector("#pf_people");
+    if (pp) pp.onclick = () => {
+      body().querySelector("#pf_people_box").innerHTML = `<div class="card"><h3>Checkers</h3><p class="help">Admins can always check. Add a senior by the Google email they sign in to Olio with; they see only this tab.</p>
+        <div class="grid"><div><label for="pf_email">Email</label><input id="pf_email" type="email"></div></div><p class="err"></p>
+        <div class="bar"><button id="pf_add">Add checker</button><button class="ghost" id="pf_rm">Remove checker</button></div></div>`;
+      const go = async (on) => {
+        const box = body().querySelector("#pf_people_box"), email = box.querySelector("#pf_email").value.trim(), err = box.querySelector(".err");
+        if (!email) { err.textContent = "Add the email."; return; }
+        const { error: e } = await sb.rpc("set_proof_reviewer", { p_email: email, p_on: on });
+        err.textContent = e ? (e.message.includes("no_such_user") ? "Nobody has signed in to Olio with that email yet." : "Could not save: " + e.message) : on ? "Added." : "Removed.";
+      };
+      body().querySelector("#pf_add").onclick = () => go(true);
+      body().querySelector("#pf_rm").onclick = () => go(false);
+    };
+  }
+
   // App settings (public.app_config, 27 Dec): the Plus price, the Wizard's talk time a day and his ready questions.
   // Phones get them through my_plan(); app 1.4.0 and later reads them. An empty box keeps the app's own default.
   async function appSettings() {
