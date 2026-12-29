@@ -148,27 +148,64 @@ const linesToItems = (text, parts) => String(text || "").split("\n").map((l) => 
 const itemsToLines = (items, parts) => (Array.isArray(items) ? items : []).map((o) => parts.map((p) => o[p] || "").join(" | ").replace(/( \| )+$/, "")).join("\n");
 
 const css = `
-.ocr{font-family:Inter,system-ui,sans-serif;color:#1f2a24;max-width:1080px;margin:0 auto;padding:24px 16px 80px}
-.ocr h1,.ocr h2,.ocr h3{font-family:Poppins,Inter,sans-serif;margin:.2em 0 .4em}
-.ocr .bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.ocr .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 16px}
-.ocr .tabs button{background:#e8efe6;color:#1f2a24}.ocr .tabs button.on{background:#2f6b4f;color:#fff}
-.ocr button{border:0;border-radius:99px;padding:9px 16px;background:#2f6b4f;color:#fff;cursor:pointer;font:600 14px Inter,sans-serif}
-.ocr button.ghost{background:#e8efe6;color:#1f2a24}.ocr button.warn{background:#b2613d}
-.ocr .card{background:#fff;border:1px solid #e4e9e2;border-radius:16px;padding:16px;margin:10px 0}
+.ocr{--g:#2f6b4f;--g2:#e7f0ea;--ink:#17201b;--mute:#5d6b63;--line:#e3e8e4;--bg:#f6f7f5;--warn:#b2613d;
+  font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);max-width:1000px;margin:0 auto;padding:0 14px 110px;box-sizing:border-box}
+.ocr *{box-sizing:border-box}
+.ocr h1,.ocr h2,.ocr h3{font-family:Poppins,Inter,sans-serif;margin:.2em 0 .35em;letter-spacing:-.01em}
+.ocr h2{font-size:20px}.ocr h3{font-size:15px;margin-top:18px}
+.ocr .top{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -14px;padding:10px 14px 0;border-bottom:1px solid var(--line)}
+.ocr .brand{display:flex;align-items:center;gap:10px}.ocr .brand b{font:700 18px Poppins,Inter,sans-serif;flex:1;white-space:nowrap}
+.ocr .who{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.ocr .nav,.ocr .sub{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:10px 0;-webkit-overflow-scrolling:touch}
+.ocr .nav::-webkit-scrollbar,.ocr .sub::-webkit-scrollbar{display:none}
+.ocr .nav button,.ocr .sub button{flex:none;white-space:nowrap}
+.ocr .nav button{background:transparent;color:var(--mute);padding:8px 12px}.ocr .nav button.on{background:var(--ink);color:#fff}
+.ocr .sub{padding-top:0}.ocr .sub button{background:#fff;color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-size:13px}
+.ocr .sub button.on{background:var(--g2);border-color:var(--g);color:var(--g)}
+.ocr #body{padding-top:14px}
+.ocr button{border:0;border-radius:12px;padding:10px 16px;min-height:40px;background:var(--g);color:#fff;cursor:pointer;font:600 14px Inter,sans-serif}
+.ocr button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}.ocr button.warn{background:var(--warn)}
+.ocr button.link{background:none;color:var(--g);padding:4px 6px;min-height:0;text-decoration:underline}
+.ocr .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ocr .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
 .ocr table{width:100%;border-collapse:collapse;font-size:14px}
-.ocr th,.ocr td{text-align:left;padding:9px 8px;border-bottom:1px solid #e4e9e2;vertical-align:top}
-.ocr .pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;background:#e8efe6}
-.ocr .pill.published{background:#d8ecdf}.ocr .pill.draft{background:#fbefd0}.ocr .pill.archived{background:#eee}.ocr .pill.in_review{background:#dfe6fb}
-.ocr .note{background:#f1f4ef;border-radius:12px;padding:10px 12px;font-size:13px;color:#3d4c43;margin:8px 0}
+.ocr th,.ocr td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.ocr th{font-size:12px;color:var(--mute);font-weight:600}
+@media (max-width:640px){
+  .ocr table,.ocr tbody,.ocr tr,.ocr td{display:block;width:100%}
+  .ocr tr:first-child:has(th){display:none}
+  .ocr tr{padding:10px 0;border-bottom:1px solid var(--line)}.ocr tr:last-child{border-bottom:0}
+  .ocr td{border:0;padding:2px 0}.ocr td:empty{display:none}
+  .ocr td button{margin-top:6px}
+}
+.ocr .pill{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;background:var(--g2);color:var(--g);font-weight:600}
+.ocr .pill.published{background:#dcefe2;color:#226b45}.ocr .pill.draft{background:#fbefd0;color:#7a5a12}.ocr .pill.archived{background:#eee;color:#666}.ocr .pill.in_review{background:#e3e8fb;color:#3445a0}
+.ocr .note{background:var(--g2);border-radius:12px;padding:10px 12px;font-size:13px;color:#2d4a3a;margin:8px 0}
+.ocr .hero{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 4px}
+.ocr .hero div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px}
+.ocr .hero b{display:block;font:700 28px Poppins,Inter,sans-serif;line-height:1.1}.ocr .hero span{font-size:12px;color:var(--mute)}
+.ocr .rows{background:#fff;border:1px solid var(--line);border-radius:16px;margin:8px 0;overflow:hidden}
+.ocr .row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);min-height:52px}
+.ocr .row:first-child{border-top:0}.ocr .row .l{flex:1;min-width:0}.ocr .row .l small{display:block;color:var(--mute);font-size:12px}
+.ocr .row .v{font:700 17px Poppins,Inter,sans-serif;text-align:right}.ocr .row.warn .v{color:var(--warn)}
+.ocr .step{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;flex:none}
+.ocr .step button{background:#fff;color:var(--ink);border-radius:0;min-height:44px;width:44px;padding:0;font-size:20px}
+.ocr .step input{width:64px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;text-align:center;font:700 16px Inter,sans-serif;padding:10px 4px;min-height:44px}
+.ocr .step input.wide{width:120px;font-weight:600;font-size:14px;text-align:left;padding:10px}
+.ocr .saved{font-size:12px;color:var(--g);min-width:0}.ocr .saved.bad{color:var(--warn)}
+.ocr .sw{position:relative;width:52px;height:30px;flex:none}.ocr .sw input{opacity:0;width:100%;height:100%;margin:0;position:absolute;z-index:1;cursor:pointer}
+.ocr .sw i{position:absolute;inset:0;background:#cfd6d1;border-radius:99px;transition:.15s}.ocr .sw i:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.15s}
+.ocr .sw input:checked+i{background:var(--g)}.ocr .sw input:checked+i:after{left:25px}.ocr .sw input:disabled+i{opacity:.5}
+.ocr .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;flex:none}.ocr .seg button{background:#fff;color:var(--ink);border-radius:0;padding:8px 10px;min-height:38px;font-size:13px}
+.ocr .seg button.on{background:var(--g);color:#fff}
 .ocr .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
-.ocr .tile{background:#fff;border:1px solid #e4e9e2;border-radius:16px;padding:12px 14px}.ocr .tile b{display:block;font:700 24px Poppins,Inter,sans-serif}
-.ocr .tile span{color:#5b6b61;font-size:13px}.ocr .tile.warn b{color:#b2613d}
+.ocr .tile{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px}.ocr .tile b{display:block;font:700 22px Poppins,Inter,sans-serif}
+.ocr .tile span{color:var(--mute);font-size:13px}.ocr .tile.warn b{color:var(--warn)}
 .ocr label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
-.ocr input,.ocr select,.ocr textarea{width:100%;box-sizing:border-box;border:1px solid #cfd8cc;border-radius:10px;padding:9px 10px;font:14px Inter,sans-serif;background:#fff}
-.ocr textarea{min-height:84px}.ocr .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
-.ocr .chips{display:flex;gap:6px;flex-wrap:wrap}.ocr .chips label{font-weight:500;margin:0;display:flex;gap:6px;align-items:center;background:#f1f4ef;border-radius:99px;padding:5px 10px}
-.ocr .chips input{width:auto}.ocr .help{color:#5b6b61;font-size:13px}.ocr .err{color:#a33b1d;font-weight:600}
+.ocr input,.ocr select,.ocr textarea{width:100%;border:1px solid #cfd8cc;border-radius:12px;padding:10px 12px;font:15px Inter,sans-serif;background:#fff;min-height:44px}
+.ocr textarea{min-height:96px}.ocr .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
+.ocr .chips{display:flex;gap:6px;flex-wrap:wrap}.ocr .chips label{font-weight:500;margin:0;display:flex;gap:6px;align-items:center;background:var(--g2);border-radius:99px;padding:6px 12px}
+.ocr .chips input{width:auto;min-height:0}.ocr .help{color:var(--mute);font-size:13px}.ocr .err{color:#a33b1d;font-weight:600}
 .ocr .phone{background:#0e1a13;color:#eef1e8;border-radius:22px;padding:16px;max-width:340px}
 .ocr .phone .c{background:#1f2d24;border-radius:16px;padding:12px}`;
 
@@ -218,27 +255,50 @@ export function mount(el, sb) {
     shell(session.user.email);
   }
 
+  // Navigation: a few sections in one scrolling row, and the pages of the open section in a second row.
+  // Built for a phone first: one line each, sticky at the top.
+  const SECTIONS = () => [
+    ["home", "Home", [["overview", "Overview"]]],
+    ["numbers", "Numbers", [["numbers", "Limits and prices"]]],
+    ["roads", "Roads", [["senior_roads", "Senior roads"], ["road_template", "Ready and partner roads"], ["flashcards", "Flashcard decks"], ["arena", "Arena"]]],
+    ["content", "Content", [["home_card", "Home cards"], ["radar", "Deadline Radar"], ["notification", "Notifications"], ["wizard_note", "Wizard notes"], ["brief", "Brief"]]],
+    ["more", "More", [["health", "Health"], ...(isSuper() || checker ? [["proof", "Proof"]] : []), ["ai", "AI settings"], ["questions", "Wizard questions"], ...(isSuper() ? [["team", "Team"]] : [])]],
+  ];
+  const sectionOf = (t) => (SECTIONS().find(([, , pages]) => pages.some(([k]) => k === t)) || SECTIONS()[0]);
+
   function shell(email, checkerOnly = false) {
-    const tabs = checkerOnly
-      ? `<button data-t="proof">Proof</button>`
-      : `<button data-t="overview">Overview</button><button data-t="senior_roads">Senior roads</button>${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}${isSuper() || checker ? `<button data-t="proof">Proof</button>` : ""}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="brief">Brief</button><button data-t="health">Health</button>${isSuper() ? `<button data-t="team">Team</button>` : ""}`;
     const roleName = { super_admin: "Super admin", editor: "Adds roads", viewer: "View only" }[role] || "Checker";
-    el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="pill">${esc(roleName)}</span><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
-      <div class="tabs">${tabs}</div><div id="body"></div>`;
+    el.innerHTML = `<div class="top"><div class="brand"><b>Olio control room</b><span class="pill">${esc(roleName)}</span><button class="ghost" id="out" style="min-height:34px;padding:6px 10px;font-size:13px">Sign out</button></div>
+      <div class="who">${esc(email)}</div>
+      ${checkerOnly ? `<div class="nav"><button data-t="proof" class="on">Proof</button></div>` : `<div class="nav"></div><div class="sub"></div>`}</div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
-    el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
+    if (!checkerOnly) navDraw();
     draw();
   }
 
+  function navDraw() {
+    const nav = el.querySelector(".top .nav"), sub = el.querySelector(".top .sub");
+    if (!sub) return;
+    const [cur, , pages] = sectionOf(tab);
+    nav.innerHTML = SECTIONS().map(([k, l, ps]) => `<button data-sec="${k}" data-first="${ps[0][0]}" class="${k === cur ? "on" : ""}">${esc(l)}</button>`).join("");
+    sub.innerHTML = pages.length > 1 ? pages.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${esc(l)}</button>`).join("") : "";
+    sub.style.display = pages.length > 1 ? "flex" : "none";
+    nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.first)));
+    sub.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.t)));
+    const on = sub.querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+
+  function go(t) { tab = t; navDraw(); draw(); window.scrollTo && window.scrollTo(0, 0); }
+
   function draw() {
-    el.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
     // The super admin changes everything; checkers work the Proof tab; an editor's road lists offer "New".
     mode = isSuper() || tab === "proof" ? "full" : (tab === "road_template" || tab === "senior_roads") && role === "editor" ? "view+new" : "view";
     if (tab === "overview") return overview();
+    if (tab === "numbers") return numbers();
     if (tab === "senior_roads") return seniorRoads();
     if (tab === "team") return team();
     if (tab === "ai") return aiSettings();
-    if (tab === "plans") return plans();
+    if (tab === "questions") { body().innerHTML = `<h2>Wizard questions</h2>`; return appSettings(true); }
     if (tab === "health") return health();
     if (tab === "brief") return brief();
     if (tab === "proof") return proof();
@@ -529,31 +589,37 @@ export function mount(el, sb) {
   }
 
   // Overview: how the app stands, for everyone on the team list (counts only, from control_room_overview()).
+  // The super admin also gets the key limits right here, to change with a tap.
   async function overview() {
-    body().innerHTML = "<p>Loading…</p>";
+    body().innerHTML = "<p class='help'>Loading…</p>";
     const { data: o, error } = await sb.rpc("control_room_overview");
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
-    const tile = (n, label, warn) => `<div class="tile${warn && n ? " warn" : ""}"><b>${esc(n ?? 0)}</b><span>${esc(label)}</span></div>`;
     const c = o.content || {}, k = (kind, st) => ((c[kind] || {})[st] || 0);
     const sr = o.senior_roads || {};
     const aiOff = Object.entries(o.ai_on || {}).filter(([, on]) => !on).map(([j]) => (Object.fromEntries(JOBS)[j] || j));
-    body().innerHTML = `<h2>How Olio stands</h2><p class="help">Numbers as of ${esc(new Date(o.at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))} Dhaka time. Team accounts are not counted as students.</p>
-      <h3>Students</h3><div class="tiles">
-        ${tile(o.students, "students signed up")}${tile(o.guests, "guests (no account yet)")}${tile(o.new_7d, "new in the last 7 days")}
-        ${tile(o.active_today, "active today")}${tile(o.active_7d, "active in the last 7 days")}${tile(o.plus, "on Plus")}
-        ${tile(o.steps_7d, "steps done, last 7 days")}${tile(o.roads_finished_7d, "roads finished, last 7 days")}</div>
-      <h3>Roads in the app</h3><div class="tiles">
-        ${tile(sr.published, "senior roads live")}${tile(sr.draft, "senior roads in draft")}
-        ${tile(o.partner_roads, "partner roads live")}${tile(o.ready_roads, "ready roads live")}
-        ${tile(k("road_template", "draft"), "road templates in draft")}${tile(o.waiting_review, "roads waiting for review", true)}</div>
-      <h3>Other content live</h3><div class="tiles">
-        ${tile(k("home_card", "published"), "Home cards")}${tile(k("radar", "published"), "Radar deadlines")}${tile(k("flashcards", "published"), "flashcard decks")}
-        ${tile(k("arena", "published"), "Arena scenarios")}${tile(k("wizard_note", "published"), "Wizard notes")}${tile(k("notification", "published"), "notifications")}</div>
-      <h3>Needs attention</h3><div class="tiles">
-        ${tile(o.proof_waiting, "proofs waiting for a check", true)}${tile(o.alerts_7d, "alerts in the last 7 days", true)}${tile(o.ai_today, "AI calls today")}</div>
-      ${aiOff.length ? `<p class="err">AI switched off: ${esc(aiOff.join(", "))}</p>` : ""}
+    const row = (label, v, sub, warn) => `<div class="row${warn && v ? " warn" : ""}"><div class="l">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ""}</div><div class="v">${esc(v ?? 0)}</div></div>`;
+    const attention = [
+      o.waiting_review ? row("Roads waiting for review", o.waiting_review, isSuper() ? "Listed below" : "The super admin publishes them", true) : "",
+      o.proof_waiting ? row("Proofs waiting for a check", o.proof_waiting, "In More, Proof", true) : "",
+      o.alerts_7d ? row("Alerts in the last 7 days", o.alerts_7d, "In More, Health", true) : "",
+      aiOff.length ? `<div class="row warn"><div class="l">AI switched off<small>${esc(aiOff.join(", "))}</small></div></div>` : "",
+    ].join("");
+    body().innerHTML = `<div class="bar" style="margin:0"><h2 style="flex:1;margin:0">How Olio stands</h2><span class="help">${esc(new Date(o.at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>
+      <div class="hero"><div><b>${esc(o.students)}</b><span>students</span></div><div><b>${esc(o.active_today)}</b><span>active today</span></div><div><b>${esc(o.active_7d)}</b><span>active this week</span></div></div>
+      ${attention ? `<h3>Needs attention</h3><div class="rows">${attention}</div>` : ""}
       <div id="queue"></div>
-      <p class="help">More numbers for any one day are in the Health tab.</p>`;
+      <div id="keynums"></div>
+      <h3>Students</h3><div class="rows">
+        ${row("New this week", o.new_7d)}${row("Guests without an account", o.guests)}${row("On Plus", o.plus)}
+        ${row("Steps done this week", o.steps_7d)}${row("Roads finished this week", o.roads_finished_7d)}${row("AI calls today", o.ai_today)}</div>
+      <h3>Roads live</h3><div class="rows">
+        ${row("Senior roads", sr.published, sr.draft ? `${sr.draft} in draft` : "")}${row("Ready roads", o.ready_roads)}${row("Partner roads", o.partner_roads)}
+        ${row("Road templates in draft", k("road_template", "draft"))}</div>
+      <h3>Other content live</h3><div class="rows">
+        ${row("Home cards", k("home_card", "published"))}${row("Radar deadlines", k("radar", "published"))}${row("Flashcard decks", k("flashcards", "published"))}
+        ${row("Arena scenarios", k("arena", "published"))}${row("Wizard notes", k("wizard_note", "published"))}${row("Notifications", k("notification", "published"))}</div>
+      <p class="help">Team accounts are not counted as students. More numbers for any one day are in More, Health.</p>`;
+    if (isSuper()) keyNumbers(body().querySelector("#keynums"));
     if (!isSuper() || !o.waiting_review) return;
     const [{ data: cat }, { data: sen }] = await Promise.all([
       sb.from("catalog_items").select("id,kind,title,source,partner_name,updated_at").eq("status", "in_review").order("updated_at"),
@@ -561,15 +627,148 @@ export function mount(el, sb) {
     ]);
     const waiting = [...(cat || []).map((x) => ({ ...x, what: x.source === "partner" ? `Partner road · ${x.partner_name || ""}` : "Ready road" })),
       ...(sen || []).filter((x) => x.submitted_at && x.status === "draft").map((x) => ({ id: x.id, kind: "senior", title: x.headline, what: `Senior road · ${x.full_name}`, updated_at: x.updated_at }))];
-    body().querySelector("#queue").innerHTML = `<h3>Waiting for your review</h3><div class="card"><table>${waiting.map((x) => `<tr><td><b>${esc(x.title)}</b><div class="help">${esc(x.what)}</div></td><td class="help">${esc(new Date(x.updated_at).toLocaleDateString("en-GB"))}</td><td><button class="ghost" data-review="${esc(x.kind)}|${esc(x.id)}">Open</button></td></tr>`).join("")}</table></div>`;
+    body().querySelector("#queue").innerHTML = `<h3>Waiting for your review</h3><div class="rows">${waiting.map((x) => `<div class="row"><div class="l"><b>${esc(x.title)}</b><small>${esc(x.what)} · ${esc(new Date(x.updated_at).toLocaleDateString("en-GB"))}</small></div><button class="ghost" data-review="${esc(x.kind)}|${esc(x.id)}">Open</button></div>`).join("")}</div>`;
     body().querySelectorAll("[data-review]").forEach((b) => (b.onclick = async () => {
       const [kind, id] = b.dataset.review.split("|");
-      if (kind === "senior") { tab = "senior_roads"; el.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("on", t.dataset.t === tab)); return seniorRoads(id); }
-      const { data: row, error: e } = await sb.from("catalog_items").select("*").eq("id", id).single();
+      if (kind === "senior") { tab = "senior_roads"; navDraw(); return seniorRoads(id); }
+      const { data: r, error: e } = await sb.from("catalog_items").select("*").eq("id", id).single();
       if (e) return alert("Could not open: " + e.message);
-      tab = kind; el.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("on", t.dataset.t === tab));
-      form(kind, row);
+      tab = kind; navDraw(); form(kind, r);
     }));
+  }
+
+  // ---- Numbers you change in place. Each box saves by itself a moment after you stop typing or tap - / +,
+  // shows "Saved", and offers Undo. Only the super admin can change them; the database refuses anyone else.
+  const PLAN_NUMS = [
+    ["wizard_per_day", "Wizard chats a day", false], ["grade_per_day", "Answers graded a day", false],
+    ["open_roads", "Open roads at once", true], ["road_per_day", "New AI roads a day", true], ["road_per_month", "New AI roads a month", true],
+    ["arena_runs_per_day", "Arena runs a day", true], ["arena_runs_per_week", "Arena runs a week", true], ["dragon_hires", "Dragon hires at a time", true],
+  ];
+  const AI_NUMS = [["daily_per_user", "Per student a day"], ["daily_total", "All students a day"]];
+
+  function numRow({ label, sub, value, min = 0, max = 100000, step = 1, empty, save, decimals = 0, base }) {
+    const id = "n" + Math.random().toString(36).slice(2, 8);
+    const row = document.createElement("div");
+    row.className = "row";
+    const show = (v) => (v == null || v === "" ? "" : String(v));
+    row.innerHTML = `<div class="l">${esc(label)}<small>${esc(sub || "")}${empty ? `${sub ? " · " : ""}empty = ${esc(empty)}` : ""}</small><span class="saved" id="${id}s"></span></div>
+      <div class="step"><button class="m" aria-label="Less">−</button><input id="${id}" inputmode="decimal" value="${esc(show(value))}" placeholder="${empty ? "–" : ""}" aria-label="${esc(label)}"><button class="p" aria-label="More">+</button></div>`;
+    const input = row.querySelector("input"), msg = row.querySelector(".saved");
+    let saved = value == null ? null : Number(value), timer = null;
+    const parse = () => { const t = input.value.trim(); if (t === "") return empty ? null : NaN; const n = Number(t); return Number.isFinite(n) ? n : NaN; };
+    const commit = async (v, undoTo) => {
+      if (v !== null && (Number.isNaN(v) || v < min || v > max)) { msg.className = "saved bad"; msg.textContent = ` Use ${min} to ${max}${empty ? ", or leave it empty" : ""}.`; return; }
+      if (v === saved) { msg.textContent = ""; return; }
+      msg.className = "saved"; msg.textContent = " Saving…";
+      const e = await save(v);
+      if (e) { msg.className = "saved bad"; msg.textContent = " Not saved: " + e; input.value = show(saved); return; }
+      const before = saved; saved = v;
+      msg.className = "saved";
+      msg.innerHTML = undoTo === undefined ? ` Saved. <button class="link">Undo</button>` : " Put back.";
+      const u = msg.querySelector("button"); if (u) u.onclick = () => { input.value = show(before); commit(before, true); };
+    };
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => commit(parse()), 900); };
+    input.oninput = later;
+    input.onblur = () => { clearTimeout(timer); commit(parse()); };
+    // From an empty box (the default or no limit), - and + start at a sensible number, never at 0 by surprise.
+    const bump = (d) => { let v = parse(); if (v === null || Number.isNaN(v)) v = base ?? min; else v = Math.min(max, Math.max(min, +(v + d * step).toFixed(decimals))); input.value = show(v); later(); };
+    row.querySelector(".m").onclick = () => bump(-1);
+    row.querySelector(".p").onclick = () => bump(1);
+    return row;
+  }
+
+  function textRow({ label, sub, value, placeholder, save }) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<div class="l">${esc(label)}<small>${esc(sub || "")}</small><span class="saved"></span></div><div class="step"><input class="wide" maxlength="60" value="${esc(value || "")}" placeholder="${esc(placeholder || "")}" aria-label="${esc(label)}"></div>`;
+    const input = row.querySelector("input"), msg = row.querySelector(".saved");
+    let saved = value || "", timer = null;
+    const commit = async () => {
+      const v = input.value.trim(); if (v === saved) return;
+      msg.className = "saved"; msg.textContent = " Saving…";
+      const e = await save(v || null);
+      if (e) { msg.className = "saved bad"; msg.textContent = " Not saved: " + e; return; }
+      const before = saved; saved = v;
+      msg.innerHTML = ` Saved. <button class="link">Undo</button>`;
+      msg.querySelector("button").onclick = () => { input.value = before; commit(); };
+    };
+    input.oninput = () => { clearTimeout(timer); timer = setTimeout(commit, 1200); };
+    input.onblur = () => { clearTimeout(timer); commit(); };
+    return row;
+  }
+
+  function switchRow({ label, sub, value, save }) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<div class="l">${esc(label)}<small>${esc(sub || "")}</small><span class="saved"></span></div><label class="sw" style="margin:0"><input type="checkbox" ${value ? "checked" : ""} aria-label="${esc(label)}"><i></i></label>`;
+    const input = row.querySelector("input"), msg = row.querySelector(".saved");
+    input.onchange = async () => {
+      const v = input.checked; msg.className = "saved"; msg.textContent = " Saving…";
+      const e = await save(v);
+      if (e) { input.checked = !v; msg.className = "saved bad"; msg.textContent = " Not saved: " + e; return; }
+      msg.innerHTML = ` ${v ? "On" : "Off"}. <button class="link">Undo</button>`;
+      msg.querySelector("button").onclick = () => { input.checked = !v; input.onchange(); };
+    };
+    return row;
+  }
+
+  const savePlan = (plan, col) => async (v) => { const { error: e } = await sb.from("plan_limits").update({ [col]: v, updated_at: new Date().toISOString() }).eq("plan", plan); return e && e.message; };
+  const saveConfig = (key) => async (v) => {
+    const { error: e } = v === null || v === "" ? await sb.from("app_config").delete().eq("key", key) : await sb.from("app_config").upsert({ key, value: v, updated_at: new Date().toISOString() });
+    return e && e.message;
+  };
+  const saveAi = (job, col) => async (v) => { const { error: e } = await sb.from("ai_settings").update({ [col]: v, updated_at: new Date().toISOString() }).eq("job", job); return e && e.message; };
+
+  // The handful most often changed, on Home.
+  async function keyNumbers(box) {
+    const [{ data: pl }, { data: cfg }] = await Promise.all([sb.from("plan_limits").select("*"), sb.from("app_config").select("key,value")]);
+    const P = Object.fromEntries((pl || []).map((r) => [r.plan, r])), C = Object.fromEntries((cfg || []).map((r) => [r.key, r.value]));
+    box.innerHTML = `<div class="bar" style="margin:16px 0 0"><h3 style="flex:1;margin:0">Key numbers</h3><button class="link" data-t="numbers" id="allnums">All limits and prices</button></div><div class="rows"></div>`;
+    box.querySelector("#allnums").onclick = () => go("numbers");
+    const rows = box.querySelector(".rows");
+    rows.append(
+      textRow({ label: "Plus price", sub: "As students read it", value: C.plus_price, placeholder: "250 taka a month", save: saveConfig("plus_price") }),
+      ...(P.free ? [numRow({ label: "Wizard chats a day, Free", value: P.free.wizard_per_day, max: 500, save: savePlan("free", "wizard_per_day") })] : []),
+      ...(P.plus ? [numRow({ label: "Wizard chats a day, Plus", value: P.plus.wizard_per_day, max: 500, save: savePlan("plus", "wizard_per_day") })] : []),
+      numRow({ label: "Wizard seconds a day, Free", value: C.wizard_seconds_free, min: 10, max: 86400, step: 10, empty: "60 seconds", base: 60, save: saveConfig("wizard_seconds_free") }),
+    );
+  }
+
+  async function numbers() {
+    body().innerHTML = "<p class='help'>Loading…</p>";
+    const [{ data: pl, error }, { data: cfg }, { data: ai }] = await Promise.all([
+      sb.from("plan_limits").select("*"), sb.from("app_config").select("key,value"), sb.from("ai_settings").select("job,enabled,daily_per_user,daily_total,cost_per_call_usd").order("job"),
+    ]);
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    const P = Object.fromEntries((pl || []).map((r) => [r.plan, r])), C = Object.fromEntries((cfg || []).map((r) => [r.key, r.value]));
+    body().innerHTML = `<h2>Limits and prices</h2>
+      <p class="help">${isSuper() ? "Tap − or +, or type a number. Each one saves by itself and phones pick it up on their next open. Undo puts the old number back." : "View only. Only the super admin changes these."}</p>
+      <h3>Plus</h3><div class="rows" id="g_plus"></div>
+      <h3>Wizard talk time (app 1.4.0 and later)</h3><div class="rows" id="g_talk"></div>
+      <h3>Free plan, per student</h3><div class="rows" id="g_free"></div>
+      <h3>Plus plan, per student</h3><div class="rows" id="g_plusplan"></div>
+      <h3>AI, per job</h3><div id="g_ai"></div>`;
+    const $ = (q) => body().querySelector(q);
+    $("#g_plus").append(
+      textRow({ label: "Plus price", sub: "As students read it", value: C.plus_price, placeholder: "250 taka a month", save: saveConfig("plus_price") }),
+      textRow({ label: "Plus price (Bangla)", value: C.plus_price_bn, save: saveConfig("plus_price_bn") }));
+    $("#g_talk").append(
+      numRow({ label: "Seconds a day, Free", value: C.wizard_seconds_free, min: 10, max: 86400, step: 10, empty: "60 seconds", base: 60, save: saveConfig("wizard_seconds_free") }),
+      numRow({ label: "Seconds a day, Plus", sub: "0 = no limit", value: C.wizard_seconds_plus, min: 0, max: 86400, step: 30, empty: "no limit", save: saveConfig("wizard_seconds_plus") }));
+    for (const [plan, at] of [["free", "#g_free"], ["plus", "#g_plusplan"]]) {
+      if (!P[plan]) continue;
+      $(at).append(...PLAN_NUMS.map(([col, label, canEmpty]) => numRow({ label, value: P[plan][col], min: col === "open_roads" ? 1 : 0, max: 1000, empty: canEmpty ? "no limit" : null, base: (P[plan === "free" ? "plus" : "free"] || {})[col] ?? 10, save: savePlan(plan, col) })));
+    }
+    const names = Object.fromEntries(JOBS);
+    for (const r of ai || []) {
+      const box = document.createElement("div"); box.className = "rows";
+      box.append(
+        switchRow({ label: names[r.job] || r.job, sub: "AI on for this job", value: r.enabled, save: saveAi(r.job, "enabled") }),
+        ...AI_NUMS.map(([col, label]) => numRow({ label, value: r[col], min: 1, max: col === "daily_total" ? 100000 : 1000, empty: "built-in limit", base: col === "daily_total" ? 1000 : 50, save: saveAi(r.job, col) })),
+        numRow({ label: "Cost per call, USD", sub: "An estimate, for Health", value: r.cost_per_call_usd, min: 0, max: 1, step: 0.0005, decimals: 4, empty: "not counted", base: 0.001, save: saveAi(r.job, "cost_per_call_usd") }));
+      $("#g_ai").append(box);
+    }
+    lock();
   }
 
   // Senior roads (public.senior_roads): a senior's or a known person's real road, step by step. Saved through the
@@ -683,71 +882,42 @@ export function mount(el, sb) {
   // Team (super admin only): who is on the list and what each can do. A person signs in once with Google, then
   // you add their email here. Nobody else can change this list.
   async function team() {
-    body().innerHTML = "<p>Loading…</p>";
+    body().innerHTML = "<p class='help'>Loading…</p>";
     const [{ data, error }, { data: cfg }] = await Promise.all([sb.rpc("staff_list"), sb.from("app_config").select("value").eq("key", "contributors_publish").maybeSingle()]);
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
     const on = !!(cfg && cfg.value === true);
-    const names = { super_admin: "Super admin: changes everything", editor: "Adds roads: senior, partner and ready roads", viewer: "View only" };
-    body().innerHTML = `<h2>Team</h2><p class="help">Everyone here sees the Overview and every tab, view only. People who add roads can also write senior, partner and ready roads. Only you change anything else, and only you change this list.</p>
-      <div class="card"><table><tr><th>Account</th><th>Can</th><th>Last signed in</th><th></th></tr>${data.map((m) => `<tr><td><b>${esc(m.email)}</b></td>
-        <td>${m.role === "super_admin" ? esc(names.super_admin) : `<select data-email="${esc(m.email)}">${["editor", "viewer"].map((x) => `<option value="${x}" ${m.role === x ? "selected" : ""}>${esc(names[x])}</option>`).join("")}</select>`}</td>
-        <td class="help">${m.last_sign_in_at ? esc(new Date(m.last_sign_in_at).toLocaleDateString("en-GB")) : "never"}</td>
-        <td>${m.role === "super_admin" ? "" : `<button class="ghost" data-remove="${esc(m.email)}">Remove</button>`}</td></tr>`).join("")}</table></div>
-      <div class="card"><h3>Add someone</h3><p class="help">They sign in here once with their Google account first (they'll see "not on the team list yet"), then you add that email.</p>
-        <div class="grid"><div><label for="t_email">Their Google email</label><input id="t_email" type="email"></div>
-        <div><label for="t_role">They can</label><select id="t_role"><option value="viewer">${esc(names.viewer)}</option><option value="editor">${esc(names.editor)}</option></select></div></div>
-        <p class="err" id="t_err"></p><button id="t_add">Add</button></div>
-      <div class="card"><h3>Roads from the team</h3>
-        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t_pub" style="width:auto" ${on ? "checked" : ""}> Roads from people who add roads go live at once, without your review</label>
-        <p class="help">Off: their roads wait in Overview under "Waiting for your review" until you publish them.</p><p class="err" id="t_perr"></p></div>`;
-    const B = body();
-    const setRole = async (email, r, errEl) => {
+    const seen = (t) => (t ? "Last in " + new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "Never signed in");
+    body().innerHTML = `<h2>Team</h2><p class="help">Everyone here sees every page. People who add roads also write senior, partner and ready roads. Only super admins change anything else, and only they change this list.</p>
+      <div class="rows">${data.map((m) => `<div class="row" style="flex-wrap:wrap"><div class="l"><b style="word-break:break-all">${esc(m.email)}</b><small>${esc(seen(m.last_sign_in_at))}</small></div>
+        ${m.role === "super_admin" ? `<span class="pill">Super admin</span>` : `<div class="seg" data-email="${esc(m.email)}"><button data-r="viewer" class="${m.role === "viewer" ? "on" : ""}">View only</button><button data-r="editor" class="${m.role === "editor" ? "on" : ""}">Adds roads</button><button data-r="none">Remove</button></div>`}</div>`).join("")}</div>
+      <p class="err" id="t_err"></p>
+      <h3>Add someone</h3><div class="card"><p class="help" style="margin-top:0">They sign in here once with Google first (they'll see "not on the team list yet"), then you add that email.</p>
+        <input id="t_email" type="email" placeholder="Their Google email" autocomplete="off">
+        <div class="bar" style="margin:10px 0 0"><div class="seg" id="t_role"><button data-r="viewer" class="on">View only</button><button data-r="editor">Adds roads</button></div><button id="t_add" style="margin-left:auto">Add</button></div></div>
+      <h3>Roads from the team</h3><div class="rows" id="t_pubrow"></div>`;
+    const B = body(), err = B.querySelector("#t_err");
+    const setRole = async (email, r) => {
+      err.textContent = "";
       const { error: e } = await sb.rpc("set_staff_role", { p_email: email, p_role: r });
-      if (e) { errEl.textContent = e.message === "no_such_user" ? "No account with that email yet. Ask them to sign in here once with Google first." : "Could not save: " + e.message; return false; }
+      if (e) { err.textContent = e.message === "no_such_user" ? "No account with that email yet. Ask them to sign in here once with Google first." : "Could not save: " + e.message; return false; }
       return true;
     };
-    B.querySelectorAll("select[data-email]").forEach((s) => (s.onchange = async () => { if (!(await setRole(s.dataset.email, s.value, B.querySelector("#t_err")))) team(); }));
-    B.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = async () => {
-      if (!confirm(`Take ${b.dataset.remove} off the team list? They will no longer see the control room.`)) return;
-      if (await setRole(b.dataset.remove, "none", B.querySelector("#t_err"))) team();
+    B.querySelectorAll(".seg[data-email] button").forEach((b) => (b.onclick = async () => {
+      const email = b.closest(".seg").dataset.email, r = b.dataset.r;
+      if (r === "none" && !confirm(`Take ${email} off the team list? They will no longer see the control room.`)) return;
+      if (await setRole(email, r)) team();
     }));
+    let addRole = "viewer";
+    B.querySelectorAll("#t_role button").forEach((b) => (b.onclick = () => { addRole = b.dataset.r; B.querySelectorAll("#t_role button").forEach((x) => x.classList.toggle("on", x === b)); }));
     B.querySelector("#t_add").onclick = async () => {
       const email = B.querySelector("#t_email").value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { B.querySelector("#t_err").textContent = "Write their email."; return; }
-      if (await setRole(email, B.querySelector("#t_role").value, B.querySelector("#t_err"))) team();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Write their email."; return; }
+      if (await setRole(email, addRole)) team();
     };
-    B.querySelector("#t_pub").onchange = async (ev) => {
-      const want = ev.target.checked;
-      if (!confirm(want ? "Let people who add roads publish them without your review?" : "Send their roads to your review again?")) { ev.target.checked = !want; return; }
-      const { error: e } = want ? await sb.from("app_config").upsert({ key: "contributors_publish", value: true, updated_at: new Date().toISOString() })
-        : await sb.from("app_config").delete().eq("key", "contributors_publish");
-      if (e) { B.querySelector("#t_perr").textContent = "Could not save: " + e.message; ev.target.checked = !want; }
-    };
+    B.querySelector("#t_pubrow").append(switchRow({ label: "Their roads go live at once", sub: "Off: they wait for your review on Home", value: on,
+      save: async (v) => { const { error: e } = v ? await sb.from("app_config").upsert({ key: "contributors_publish", value: true, updated_at: new Date().toISOString() }) : await sb.from("app_config").delete().eq("key", "contributors_publish"); return e && e.message; } }));
   }
 
-  // Free and Plus: daily Wizard chats, daily gradings and open roads per plan (public.plan_limits; the app and the
-  // AI functions read it, so a change applies without an update).
-  async function plans() {
-    body().innerHTML = "<p>Loading…</p>";
-    const { data, error } = await sb.from("plan_limits").select("*").order("plan");
-    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
-    body().innerHTML = `<h2>Free and Plus</h2><p class="help">Daily limits per student. Leave "Open roads" empty for no limit.</p>
-      ${data.map((r) => `<div class="card" data-plan="${esc(r.plan)}"><h3>${esc(r.plan === "plus" ? "Plus" : r.plan === "free" ? "Free" : r.plan)}</h3><div class="grid">
-        <div><label>Wizard chats per day</label><input data-k="wizard_per_day" type="number" min="0" max="500" value="${esc(r.wizard_per_day)}"></div>
-        <div><label>Gradings per day</label><input data-k="grade_per_day" type="number" min="0" max="500" value="${esc(r.grade_per_day)}"></div>
-        <div><label>Open roads at once</label><input data-k="open_roads" type="number" min="1" max="50" value="${esc(r.open_roads ?? "")}"></div>
-      </div><p class="err"></p><button>Save ${esc(r.plan)}</button></div>`).join("")}`;
-    body().querySelectorAll("[data-plan]").forEach((card) => (card.querySelector("button").onclick = async () => {
-      const g = (k) => card.querySelector(`[data-k="${k}"]`).value.trim();
-      const err = card.querySelector(".err");
-      const w = parseInt(g("wizard_per_day"), 10), gr = parseInt(g("grade_per_day"), 10);
-      if (!(w >= 0) || !(gr >= 0)) { err.textContent = "Fill in both daily limits."; return; }
-      if (!confirm(`Change the ${card.dataset.plan} plan for every student on it?`)) return;
-      const { error: e } = await sb.from("plan_limits").update({ wizard_per_day: w, grade_per_day: gr, open_roads: g("open_roads") ? parseInt(g("open_roads"), 10) : null, updated_at: new Date().toISOString() }).eq("plan", card.dataset.plan);
-      err.textContent = e ? "Could not save: " + e.message : "Saved.";
-    }));
-    appSettings();
-  }
   // Proof (27 Dec): real tasks students did, sent from a proof step in app 1.4.0 and later (public.proof_submissions).
   // Admins and checkers (public.proof_reviewers) pass a proof or send it back with a note the student reads in the
   // step. A pass marks the step done when the student next opens it. Files open through a link that works 10 minutes.
@@ -807,7 +977,7 @@ export function mount(el, sb) {
 
   // App settings (public.app_config, 27 Dec): the Plus price, the Wizard's talk time a day and his ready questions.
   // Phones get them through my_plan(); app 1.4.0 and later reads them. An empty box keeps the app's own default.
-  async function appSettings() {
+  async function appSettings(questionsOnly = false) {
     const box = document.createElement("div");
     box.className = "card";
     body().appendChild(box);
@@ -816,8 +986,8 @@ export function mount(el, sb) {
     const cur = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
     const str = (k) => (cur[k] == null ? "" : String(cur[k]));
     const prompts = (Array.isArray(cur.wizard_prompts) ? cur.wizard_prompts : []).flatMap((c) => (c.prompts || []).map((q) => [c.en, c.bn || "", q.en, q.bn || ""].join(" | ").replace(/( \| )+$/, ""))).join("\n");
-    box.innerHTML = `<h3>App settings</h3><p class="help">For app 1.4.0 and later. Leave a box empty to keep the app's own default: no price shown, 60 seconds of Wizard time a day on Free, no limit on Plus, the built-in questions.</p>
-      <div class="grid">
+    box.innerHTML = `${questionsOnly ? `<p class="help" style="margin-top:0">The ready questions the Wizard offers, in app 1.4.0 and later. Prices and talk time are in Numbers.</p>` : `<h3>App settings</h3><p class="help">For app 1.4.0 and later. Leave a box empty to keep the app's own default: no price shown, 60 seconds of Wizard time a day on Free, no limit on Plus, the built-in questions.</p>`}
+      <div class="grid" ${questionsOnly ? "hidden" : ""}>
         <div><label for="as_price">Plus price, as students read it</label><input id="as_price" maxlength="60" placeholder="250 taka a month" value="${esc(str("plus_price"))}"></div>
         <div><label for="as_price_bn">Plus price (Bangla)</label><input id="as_price_bn" maxlength="60" value="${esc(str("plus_price_bn"))}"></div>
         <div><label for="as_free">Wizard seconds a day, Free</label><input id="as_free" type="number" min="10" max="86400" placeholder="60" value="${esc(str("wizard_seconds_free"))}"></div>
@@ -826,7 +996,7 @@ export function mount(el, sb) {
       <label for="as_prompts">The Wizard's ready questions: one per line, as  category | category (Bangla) | question | question (Bangla)</label>
       <p class="help">Lines with the same category go together, in this order. Empty keeps the built-in questions. Example:  Exams | পরীক্ষা | Quiz me on chapter 1 | প্রথম অধ্যায় থেকে প্রশ্ন করো</p>
       <textarea id="as_prompts" style="min-height:160px">${esc(prompts)}</textarea>
-      <p class="err"></p><button id="as_save">Save app settings</button>`;
+      <p class="err"></p><button id="as_save">${questionsOnly ? "Save the questions" : "Save app settings"}</button>`;
     box.querySelector("#as_save").onclick = async () => {
       const g = (id) => box.querySelector(id).value.trim();
       const err = box.querySelector(".err");
