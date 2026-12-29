@@ -9,6 +9,10 @@
    v2 (2 Dec): search and a status filter on every list, tick several to publish / unpublish / archive together,
    "Add many" (one per line) for Home cards, Radar deadlines and Wizard notes, Duplicate for quick variations,
    daily AI limits per job, and a Free and Plus tab.
+   v3 (29 Dec): roles. Everyone on the team list sees the Overview and every tab, view only. Editors also add
+   senior roads, partner roads and ready roads (their own, sent to the super admin for review). Only the super
+   admin changes anything else. The database decides (public.admins.role, is_admin() = super admin only); the
+   screens only hide what the database would refuse anyway.
    Usage: mount(element, supabaseClient). Works alone (index.html) or as a tab inside the console. */
 import { compileArenaScript } from "./arena-script.js";
 
@@ -136,6 +140,7 @@ const KINDS = {
 };
 const JOBS = [["road", "Build a road"], ["road_step", "Write a step"], ["grade", "Grade an answer"], ["wizard_chat", "Wizard chat"], ["help_start", "Ways to start"], ["arena", "Arena"]];
 
+const statusName = (s) => ({ in_review: "waiting for review" }[s] || s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10); // Dhaka date
 const linesToItems = (text, parts) => String(text || "").split("\n").map((l) => l.trim()).filter(Boolean)
@@ -154,7 +159,11 @@ const css = `
 .ocr table{width:100%;border-collapse:collapse;font-size:14px}
 .ocr th,.ocr td{text-align:left;padding:9px 8px;border-bottom:1px solid #e4e9e2;vertical-align:top}
 .ocr .pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;background:#e8efe6}
-.ocr .pill.published{background:#d8ecdf}.ocr .pill.draft{background:#fbefd0}.ocr .pill.archived{background:#eee}
+.ocr .pill.published{background:#d8ecdf}.ocr .pill.draft{background:#fbefd0}.ocr .pill.archived{background:#eee}.ocr .pill.in_review{background:#dfe6fb}
+.ocr .note{background:#f1f4ef;border-radius:12px;padding:10px 12px;font-size:13px;color:#3d4c43;margin:8px 0}
+.ocr .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.ocr .tile{background:#fff;border:1px solid #e4e9e2;border-radius:16px;padding:12px 14px}.ocr .tile b{display:block;font:700 24px Poppins,Inter,sans-serif}
+.ocr .tile span{color:#5b6b61;font-size:13px}.ocr .tile.warn b{color:#b2613d}
 .ocr label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
 .ocr input,.ocr select,.ocr textarea{width:100%;box-sizing:border-box;border:1px solid #cfd8cc;border-radius:10px;padding:9px 10px;font:14px Inter,sans-serif;background:#fff}
 .ocr textarea{min-height:84px}.ocr .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
@@ -166,8 +175,20 @@ const css = `
 export function mount(el, sb) {
   if (!document.getElementById("ocr-css")) { const s = document.createElement("style"); s.id = "ocr-css"; s.textContent = css; document.head.appendChild(s); }
   el.classList.add("ocr");
-  let tab = "home_card";
-  let admin = false;
+  let tab = "overview";
+  // role: super_admin (changes everything), editor (adds roads), viewer (sees only). uid: the signed-in account.
+  let role = null, uid = null, contributorsPublish = false, checker = false;
+  const isSuper = () => role === "super_admin";
+  // What the screen allows right now: "full", "view" (nothing to change) or "view+new" (an editor's road list).
+  let mode = "view";
+  const NAV = "#back,#history,#close,#out,#new,#dup,[data-id],[data-open],[data-show],[data-t],[data-sr],[data-review]";
+  const FILTERS = "#q,#st,#day,#tp,#bare,#opp";
+  const lock = () => {
+    if (mode === "full") return;
+    el.querySelectorAll("#body button").forEach((b) => { if (!b.matches(NAV) || (b.id === "new" && mode !== "view+new")) b.style.display = "none"; });
+    el.querySelectorAll("#body input,#body select,#body textarea").forEach((i) => { if (!i.matches(FILTERS)) i.disabled = true; });
+  };
+  new MutationObserver(lock).observe(el, { childList: true, subtree: true });
   start();
 
   async function start() {
@@ -178,13 +199,19 @@ export function mount(el, sb) {
       el.querySelector("#in").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
       return;
     }
-    const { data: ok } = await sb.rpc("is_admin");
-    admin = !!ok;
-    if (!ok) {
-      // Checkers who are not admins (seniors) get the Proof tab only.
-      const { data: checker } = await sb.rpc("is_proof_reviewer");
+    uid = session.user.id;
+    const { data: me, error: meErr } = await sb.rpc("my_staff_role");
+    if (meErr) {
+      // Before the roles change is in the database: the old check (every admin is a super admin).
+      const { data: ok } = await sb.rpc("is_admin");
+      role = ok ? "super_admin" : null;
+      const { data: c } = await sb.rpc("is_proof_reviewer"); checker = !!c;
+      tab = "home_card";
+    } else { role = me.role || null; checker = !!me.checker; contributorsPublish = !!me.contributors_publish; }
+    if (!role) {
+      // Checkers who are not on the team list (seniors) get the Proof tab only.
       if (checker) { tab = "proof"; shell(session.user.email, true); return; }
-      el.innerHTML = `<h1>Olio control room</h1><p>This account (${esc(session.user.email)}) is not an Olio admin.</p><button class="ghost" id="out">Sign out</button>`;
+      el.innerHTML = `<h1>Olio control room</h1><p>This account (${esc(session.user.email)}) is not on the Olio team list yet. Ask the super admin to add it in the Team tab, then sign in again.</p><button class="ghost" id="out">Sign out</button>`;
       el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
       return;
     }
@@ -194,8 +221,9 @@ export function mount(el, sb) {
   function shell(email, checkerOnly = false) {
     const tabs = checkerOnly
       ? `<button data-t="proof">Proof</button>`
-      : `${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}<button data-t="proof">Proof</button><button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="brief">Brief</button><button data-t="health">Health</button>`;
-    el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
+      : `<button data-t="overview">Overview</button><button data-t="senior_roads">Senior roads</button>${Object.entries(KINDS).map(([k, v]) => `<button data-t="${k}">${esc(v.label)}</button>`).join("")}${isSuper() || checker ? `<button data-t="proof">Proof</button>` : ""}<button data-t="ai">AI settings</button><button data-t="plans">Free and Plus</button><button data-t="brief">Brief</button><button data-t="health">Health</button>${isSuper() ? `<button data-t="team">Team</button>` : ""}`;
+    const roleName = { super_admin: "Super admin", editor: "Adds roads", viewer: "View only" }[role] || "Checker";
+    el.innerHTML = `<div class="bar"><h1 style="flex:1">Olio control room</h1><span class="pill">${esc(roleName)}</span><span class="help">${esc(email)}</span><button class="ghost" id="out">Sign out</button></div>
       <div class="tabs">${tabs}</div><div id="body"></div>`;
     el.querySelector("#out").onclick = async () => { await sb.auth.signOut(); start(); };
     el.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
@@ -204,6 +232,11 @@ export function mount(el, sb) {
 
   function draw() {
     el.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
+    // The super admin changes everything; checkers work the Proof tab; an editor's road lists offer "New".
+    mode = isSuper() || tab === "proof" ? "full" : (tab === "road_template" || tab === "senior_roads") && role === "editor" ? "view+new" : "view";
+    if (tab === "overview") return overview();
+    if (tab === "senior_roads") return seniorRoads();
+    if (tab === "team") return team();
     if (tab === "ai") return aiSettings();
     if (tab === "plans") return plans();
     if (tab === "health") return health();
@@ -216,21 +249,24 @@ export function mount(el, sb) {
 
   async function list(kind) {
     const K = KINDS[kind];
+    mode = isSuper() ? "full" : kind === "road_template" && role === "editor" ? "view+new" : "view";
     body().innerHTML = "<p>Loading…</p>";
-    const { data, error } = await sb.from("catalog_items").select("id,title,status,starts_on,ends_on,deadline_at,priority,version,updated_at,audience,tags")
+    const { data, error } = await sb.from("catalog_items").select("id,title,status,starts_on,ends_on,deadline_at,priority,version,updated_at,audience,tags,created_by,source,partner_name")
       .eq("kind", kind).neq("status", "archived").order("updated_at", { ascending: false }).limit(500);
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
     body().innerHTML = `<div class="bar"><h2 style="flex:1">${esc(K.label)}</h2>${K.bulk ? `<button class="ghost" id="many">Add many</button>` : ""}<button id="new">New ${esc(K.one.toLowerCase())}</button></div>
       <p class="help">${esc(K.help)}</p>
       <div class="bar"><input id="q" placeholder="Search titles and tags" style="flex:1;min-width:180px">
-        <select id="st" style="max-width:180px"><option value="">Drafts and published</option><option value="draft">Drafts only</option><option value="published">Published only</option></select></div>
+        <select id="st" style="max-width:180px"><option value="">Drafts and published</option><option value="draft">Drafts only</option><option value="in_review">Waiting for review</option><option value="published">Published only</option></select></div>
+      ${role === "editor" && kind === "road_template" ? `<p class="note">You can add ready roads and partner roads. ${contributorsPublish ? "Yours go live when you publish them." : "Yours go to the super admin for review and go live once published."} You can change your own roads until they go live.</p>` : ""}
+      ${role !== "super_admin" && !(role === "editor" && kind === "road_template") ? `<p class="note">View only. Only the super admin changes this.</p>` : ""}
       <div class="bar" id="sel" style="display:none"><span class="help" id="seln"></span><button id="pubsel">Publish selected</button><button class="ghost" id="unpubsel">Unpublish selected</button><button class="warn" id="archsel">Archive selected</button></div>
       <div class="card" id="tbl"></div>`;
     const draw = () => {
       const q = body().querySelector("#q").value.trim().toLowerCase(), st = body().querySelector("#st").value;
       const rows = data.filter((r) => (!st || r.status === st) && (!q || (r.title + " " + (r.tags || []).join(" ")).toLowerCase().includes(q)));
-      body().querySelector("#tbl").innerHTML = rows.length ? `<table><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Title</th><th>Status</th><th>Dates</th><th>Who sees it</th><th>Version</th><th></th></tr>${rows.map((r) => `<tr><td><input type="checkbox" data-pick="${esc(r.id)}" aria-label="Select"></td><td><b>${esc(r.title)}</b><div class="help">${esc((r.tags || []).join(", "))}</div></td>
-      <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
+      body().querySelector("#tbl").innerHTML = rows.length ? `<table><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Title</th><th>Status</th><th>Dates</th><th>Who sees it</th><th>Version</th><th></th></tr>${rows.map((r) => `<tr><td><input type="checkbox" data-pick="${esc(r.id)}" aria-label="Select"></td><td><b>${esc(r.title)}</b>${r.source === "partner" ? ` <span class="help">· ${esc(r.partner_name || "partner")}</span>` : ""}${r.created_by && r.created_by === uid && !isSuper() ? ` <span class="pill">yours</span>` : ""}<div class="help">${esc((r.tags || []).join(", "))}</div></td>
+      <td><span class="pill ${esc(r.status)}">${esc(statusName(r.status))}</span></td>
       <td>${esc(r.starts_on)}${r.ends_on ? " to " + esc(r.ends_on) : ""}${r.deadline_at ? "<div class='help'>deadline " + esc(r.deadline_at.slice(0, 10)) + "</div>" : ""}</td>
       <td>${esc(who(r.audience))}</td><td>v${r.version}</td><td><button class="ghost" data-id="${esc(r.id)}">Open</button></td></tr>`).join("")}</table>` : `<p class='help'>${data.length ? "Nothing matches." : "Nothing here yet."}</p>`;
       const picks = () => [...body().querySelectorAll("input[data-pick]:checked")].map((i) => i.dataset.pick);
@@ -318,10 +354,23 @@ export function mount(el, sb) {
     return `<label for="${id}">${esc(f.label)}${req}</label><input id="${id}" type="${f.type === "url" ? "url" : "text"}" maxlength="${f.max || 500}" value="${esc(val)}">`;
   }
 
+  // Whether this account can change this item: the super admin always; an editor only their own ready or partner
+  // road, before it goes live (or always, when contributors may publish). The database checks the same.
+  function canEdit(kind, row) {
+    if (isSuper()) return true;
+    if (role !== "editor" || kind !== "road_template") return false;
+    return !row || (row.created_by === uid && (row.status === "draft" || row.status === "in_review" || contributorsPublish));
+  }
+
   function form(kind, row, seed) {
+    const editable = canEdit(kind, row);
+    mode = editable ? "full" : "view";
+    const goLive = isSuper() || contributorsPublish;
     const K = KINDS[kind], r = row || { status: "draft", starts_on: today(), payload: {}, audience: {}, tags: [], priority: 0, source: "olio", ...(seed || {}) };
     const p = r.payload || {}, a = r.audience || {};
-    body().innerHTML = `<div class="bar"><button class="ghost" id="back">Back</button><h2 style="flex:1">${row ? "Edit" : "New"} ${esc(K.one.toLowerCase())}</h2>${row ? `<span class="pill ${esc(r.status)}">${esc(r.status)} · v${r.version}</span>` : ""}</div>
+    body().innerHTML = `<div class="bar"><button class="ghost" id="back">Back</button><h2 style="flex:1">${!editable ? "" : row ? "Edit " : "New "}${esc(editable ? K.one.toLowerCase() : K.one)}</h2>${row ? `<span class="pill ${esc(r.status)}">${esc(statusName(r.status))} · v${r.version}</span>` : ""}</div>
+      ${!editable ? `<p class="note">View only. ${role === "editor" && kind === "road_template" ? "You can change only your own roads, before they go live." : "Only the super admin changes this."}</p>` : ""}
+      ${isSuper() && r.status === "in_review" ? `<p class="note">Sent for review by a team member. Publish it, or send it back to draft.</p>` : ""}
       <div class="card"><div class="grid">
         <div><label for="c_title">Title (English) *</label><input id="c_title" maxlength="90" value="${esc(r.title)}"></div>
         <div><label for="c_title_bn">Title (Bangla)</label><input id="c_title_bn" maxlength="110" value="${esc(r.title_bn)}"></div>
@@ -347,9 +396,9 @@ export function mount(el, sb) {
       <p class="err" id="err"></p>
       <div class="bar">
         <button class="ghost" id="save">Save as draft</button>
-        <button id="publish">${r.status === "published" ? "Save and keep published" : "Publish"}</button>
-        ${row && r.status === "published" ? `<button class="ghost" id="unpub">Unpublish</button>` : ""}
-        ${row ? `<button class="ghost" id="dup">Duplicate</button><button class="warn" id="archive">Archive</button><button class="ghost" id="history">History</button>` : ""}
+        ${goLive ? `<button id="publish">${r.status === "published" ? "Save and keep published" : "Publish"}</button>` : `<button id="review">${r.status === "in_review" ? "Save, still waiting for review" : "Send for review"}</button>`}
+        ${row && (r.status === "published" || (isSuper() && r.status === "in_review")) ? `<button class="ghost" id="unpub">${r.status === "in_review" ? "Back to draft" : "Unpublish"}</button>` : ""}
+        ${row ? `${editable || canEdit(kind, null) ? `<button class="ghost" id="dup">Duplicate</button>` : ""}${isSuper() ? `<button class="warn" id="archive">Archive</button>` : ""}<button class="ghost" id="history">History</button>` : ""}
       </div><div id="hist"></div>`;
     const $ = (s) => body().querySelector(s);
     $("#back").onclick = () => list(kind);
@@ -460,10 +509,11 @@ export function mount(el, sb) {
       const { data, error } = await q;
       if (error) { $("#err").textContent = "Could not save: " + error.message; return; }
       form(kind, data);
-      $("#err").textContent = status === "published" ? "Published. Phones get it on their next open." : "Saved as draft. Students don't see drafts.";
+      $("#err").textContent = status === "published" ? "Published. Phones get it on their next open." : status === "in_review" ? "Sent for review. Students see it once the super admin publishes it." : "Saved as draft. Students don't see drafts.";
     };
-    $("#save").onclick = () => save(row && r.status === "published" ? "published" : "draft");
-    $("#publish").onclick = () => save("published");
+    $("#save").onclick = () => save(row && r.status === "published" ? "published" : row && r.status === "in_review" && !isSuper() ? "in_review" : "draft");
+    if ($("#publish")) $("#publish").onclick = () => save("published");
+    if ($("#review")) $("#review").onclick = () => save("in_review");
     if ($("#unpub")) $("#unpub").onclick = () => save("draft");
     if ($("#archive")) $("#archive").onclick = async () => {
       if (!confirm("Archive it? Students stop seeing it. It stays in the history.")) return;
@@ -475,6 +525,203 @@ export function mount(el, sb) {
       const { data, error } = await sb.from("catalog_item_versions").select("version,changed_at,row_data").eq("item_id", row.id).order("version", { ascending: false }).limit(50);
       if (error) return alert("Could not load history: " + error.message);
       $("#hist").innerHTML = `<div class="card"><h3>History</h3><table><tr><th>Version</th><th>When</th><th>Status</th><th>Title</th></tr>${data.map((h) => `<tr><td>v${h.version}</td><td>${esc(new Date(h.changed_at).toLocaleString())}</td><td>${esc(h.row_data.status)}</td><td>${esc(h.row_data.title)}</td></tr>`).join("")}</table></div>`;
+    };
+  }
+
+  // Overview: how the app stands, for everyone on the team list (counts only, from control_room_overview()).
+  async function overview() {
+    body().innerHTML = "<p>Loading…</p>";
+    const { data: o, error } = await sb.rpc("control_room_overview");
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    const tile = (n, label, warn) => `<div class="tile${warn && n ? " warn" : ""}"><b>${esc(n ?? 0)}</b><span>${esc(label)}</span></div>`;
+    const c = o.content || {}, k = (kind, st) => ((c[kind] || {})[st] || 0);
+    const sr = o.senior_roads || {};
+    const aiOff = Object.entries(o.ai_on || {}).filter(([, on]) => !on).map(([j]) => (Object.fromEntries(JOBS)[j] || j));
+    body().innerHTML = `<h2>How Olio stands</h2><p class="help">Numbers as of ${esc(new Date(o.at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))} Dhaka time. Team accounts are not counted as students.</p>
+      <h3>Students</h3><div class="tiles">
+        ${tile(o.students, "students signed up")}${tile(o.guests, "guests (no account yet)")}${tile(o.new_7d, "new in the last 7 days")}
+        ${tile(o.active_today, "active today")}${tile(o.active_7d, "active in the last 7 days")}${tile(o.plus, "on Plus")}
+        ${tile(o.steps_7d, "steps done, last 7 days")}${tile(o.roads_finished_7d, "roads finished, last 7 days")}</div>
+      <h3>Roads in the app</h3><div class="tiles">
+        ${tile(sr.published, "senior roads live")}${tile(sr.draft, "senior roads in draft")}
+        ${tile(o.partner_roads, "partner roads live")}${tile(o.ready_roads, "ready roads live")}
+        ${tile(k("road_template", "draft"), "road templates in draft")}${tile(o.waiting_review, "roads waiting for review", true)}</div>
+      <h3>Other content live</h3><div class="tiles">
+        ${tile(k("home_card", "published"), "Home cards")}${tile(k("radar", "published"), "Radar deadlines")}${tile(k("flashcards", "published"), "flashcard decks")}
+        ${tile(k("arena", "published"), "Arena scenarios")}${tile(k("wizard_note", "published"), "Wizard notes")}${tile(k("notification", "published"), "notifications")}</div>
+      <h3>Needs attention</h3><div class="tiles">
+        ${tile(o.proof_waiting, "proofs waiting for a check", true)}${tile(o.alerts_7d, "alerts in the last 7 days", true)}${tile(o.ai_today, "AI calls today")}</div>
+      ${aiOff.length ? `<p class="err">AI switched off: ${esc(aiOff.join(", "))}</p>` : ""}
+      <div id="queue"></div>
+      <p class="help">More numbers for any one day are in the Health tab.</p>`;
+    if (!isSuper() || !o.waiting_review) return;
+    const [{ data: cat }, { data: sen }] = await Promise.all([
+      sb.from("catalog_items").select("id,kind,title,source,partner_name,updated_at").eq("status", "in_review").order("updated_at"),
+      sb.rpc("staff_senior_roads_list"),
+    ]);
+    const waiting = [...(cat || []).map((x) => ({ ...x, what: x.source === "partner" ? `Partner road · ${x.partner_name || ""}` : "Ready road" })),
+      ...(sen || []).filter((x) => x.submitted_at && x.status === "draft").map((x) => ({ id: x.id, kind: "senior", title: x.headline, what: `Senior road · ${x.full_name}`, updated_at: x.updated_at }))];
+    body().querySelector("#queue").innerHTML = `<h3>Waiting for your review</h3><div class="card"><table>${waiting.map((x) => `<tr><td><b>${esc(x.title)}</b><div class="help">${esc(x.what)}</div></td><td class="help">${esc(new Date(x.updated_at).toLocaleDateString("en-GB"))}</td><td><button class="ghost" data-review="${esc(x.kind)}|${esc(x.id)}">Open</button></td></tr>`).join("")}</table></div>`;
+    body().querySelectorAll("[data-review]").forEach((b) => (b.onclick = async () => {
+      const [kind, id] = b.dataset.review.split("|");
+      if (kind === "senior") { tab = "senior_roads"; el.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("on", t.dataset.t === tab)); return seniorRoads(id); }
+      const { data: row, error: e } = await sb.from("catalog_items").select("*").eq("id", id).single();
+      if (e) return alert("Could not open: " + e.message);
+      tab = kind; el.querySelectorAll(".tabs button").forEach((t) => t.classList.toggle("on", t.dataset.t === tab));
+      form(kind, row);
+    }));
+  }
+
+  // Senior roads (public.senior_roads): a senior's or a known person's real road, step by step. Saved through the
+  // admin_senior_road_* functions, which check who may do what. Editors write drafts and send them for review;
+  // the super admin publishes. Voice notes and photos on a step are added by the super admin.
+  const TRACKS = [["competition", "Competition"], ["ambassador", "Campus ambassador"], ["job", "Job"], ["admission", "Admission"], ["life_story", "Life story"]];
+  const OUTCOMES = [["", "Not set"], ["applied", "Applied"], ["shortlisted", "Shortlisted"], ["won", "Won"], ["got_role", "Got the role"], ["other", "Other"]];
+  async function seniorRoads(openId) {
+    mode = isSuper() ? "full" : role === "editor" ? "view+new" : "view";
+    body().innerHTML = "<p>Loading…</p>";
+    const { data, error } = await sb.rpc("staff_senior_roads_list");
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    if (openId) { const row = data.find((x) => x.id === openId); if (row) return seniorForm(row); }
+    const st = (r) => (r.status === "draft" && r.submitted_at ? "in_review" : r.status);
+    body().innerHTML = `<div class="bar"><h2 style="flex:1">Senior roads</h2>${role === "viewer" ? "" : `<button id="new">New senior road</button>`}</div>
+      <p class="help">Real roads from seniors and known people, step by step. Students find them under Roads. A road goes live only with the senior's agreement to publish.</p>
+      ${role === "editor" ? `<p class="note">${contributorsPublish ? "You can publish your own senior roads." : "Your senior roads go to the super admin for review and go live once published."} You can change your own roads until they go live.</p>` : role === "viewer" ? `<p class="note">View only. Only the super admin changes this.</p>` : ""}
+      <div class="bar"><input id="q" placeholder="Search headlines and names" style="flex:1;min-width:180px">
+        <select id="st" style="max-width:200px"><option value="">All</option><option value="draft">Drafts</option><option value="in_review">Waiting for review</option><option value="published">Published</option></select></div>
+      <div class="card" id="tbl"></div>`;
+    const drawRows = () => {
+      const q = body().querySelector("#q").value.trim().toLowerCase(), f = body().querySelector("#st").value;
+      const rows = data.filter((r) => (!f || st(r) === f) && (!q || `${r.headline} ${r.full_name} ${(r.tags || []).join(" ")}`.toLowerCase().includes(q)));
+      body().querySelector("#tbl").innerHTML = rows.length ? `<table><tr><th>Road</th><th>Track</th><th>Steps</th><th>Status</th><th></th></tr>${rows.map((r) => `<tr><td><b>${esc(r.headline)}</b>${r.mine && !isSuper() ? ` <span class="pill">yours</span>` : ""}<div class="help">${esc(r.full_name)}${r.institution ? " · " + esc(r.institution) : ""}</div></td>
+        <td>${esc((Object.fromEntries(TRACKS))[r.track] || r.track)}</td><td>${(r.steps || []).length}</td><td><span class="pill ${esc(st(r))}">${esc(statusName(st(r)))}</span></td>
+        <td><button class="ghost" data-sr="${esc(r.id)}">Open</button></td></tr>`).join("")}</table>` : `<p class="help">${data.length ? "Nothing matches." : "No senior roads yet."}</p>`;
+      body().querySelectorAll("[data-sr]").forEach((b) => (b.onclick = () => seniorForm(data.find((x) => x.id === b.dataset.sr))));
+    };
+    body().querySelector("#q").oninput = drawRows;
+    body().querySelector("#st").onchange = drawRows;
+    const nb = body().querySelector("#new"); if (nb) nb.onclick = () => seniorForm(null);
+    drawRows();
+  }
+
+  function seniorForm(row) {
+    const r = row || { name_display: "first", track: "competition", lang: "en", steps: [], tags: [], status: "draft" };
+    const live = r.status === "published";
+    const editable = isSuper() || (role === "editor" && (!row || (r.mine && (!live || contributorsPublish))));
+    const goLive = isSuper() || (role === "editor" && contributorsPublish);
+    mode = editable ? "full" : "view";
+    const opt = (list, v) => list.map(([k, l]) => `<option value="${k}" ${String(v || "") === k ? "selected" : ""}>${esc(l)}</option>`).join("");
+    const stepLines = (r.steps || []).map((x) => [x.title || "", x.note || ""].join(" | ").replace(/ \| $/, "")).join("\n");
+    body().innerHTML = `<div class="bar"><button class="ghost" id="back">Back</button><h2 style="flex:1">${row ? (editable ? "Edit senior road" : "Senior road") : "New senior road"}</h2>${row ? `<span class="pill ${esc(r.submitted_at && !live ? "in_review" : r.status)}">${esc(statusName(r.submitted_at && !live ? "in_review" : r.status))}</span>` : ""}</div>
+      ${!editable ? `<p class="note">View only. ${role === "editor" ? "You can change only your own roads, before they go live." : "Only the super admin changes this."}</p>` : ""}
+      <div class="card"><div class="grid">
+        <div><label for="s_name">Senior's full name *</label><input id="s_name" maxlength="120" value="${esc(r.full_name)}"></div>
+        <div><label for="s_disp">Name shown to students</label><select id="s_disp">${opt([["first", "First name only"], ["full", "Full name"], ["anonymous", "No name"]], r.name_display)}</select></div>
+        <div><label for="s_head">Headline * (what they did, in a line)</label><input id="s_head" maxlength="140" value="${esc(r.headline)}"></div>
+        <div><label for="s_inst">University or workplace</label><input id="s_inst" maxlength="120" value="${esc(r.institution)}"></div>
+        <div><label for="s_year">Year</label><input id="s_year" maxlength="40" value="${esc(r.year_label)}"></div>
+        <div><label for="s_track">Track</label><select id="s_track">${opt(TRACKS, r.track)}</select></div>
+        <div><label for="s_out">How it ended</label><select id="s_out">${opt(OUTCOMES, r.outcome)}</select></div>
+        <div><label for="s_lang">Written in</label><select id="s_lang">${opt([["en", "English"], ["bn", "Bangla"]], r.lang)}</select></div>
+      </div>
+      <label for="s_start">Where they started (optional)</label><input id="s_start" maxlength="300" value="${esc(r.starting_point)}">
+      <label for="s_story">Their story, in their words (optional)</label><textarea id="s_story" maxlength="4000">${esc(r.story)}</textarea>
+      <label for="s_steps">Steps: one per line, as  title | what they did and what helped *</label>
+      <p class="help">Up to 20 steps. No emails, phone numbers, handles or profile links anywhere: the database refuses them.</p>
+      <textarea id="s_steps" style="min-height:160px">${esc(stepLines)}</textarea>
+      <div class="grid"><div><label for="s_tags">Tags (comma separated)</label><input id="s_tags" value="${esc((r.tags || []).join(", "))}"></div>
+        <div><label for="s_dur">How long it took (optional)</label><input id="s_dur" maxlength="40" value="${esc(r.duration)}"></div></div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s_consent" style="width:auto" ${r.consent ? "checked" : ""}> The senior agreed to publish this road</label>
+      </div>
+      <p class="err" id="err"></p>
+      <div class="bar"><button class="ghost" id="save">Save as draft</button>
+        ${goLive ? `<button id="pub">${live ? "Save and keep published" : "Publish"}</button>` : `<button id="review">${r.submitted_at ? "Save, still waiting for review" : "Send for review"}</button>`}
+        ${row && live && isSuper() ? `<button class="ghost" id="unpub">Unpublish</button>` : ""}
+        ${row && isSuper() ? `<button class="warn" id="del">Delete</button>` : ""}</div>`;
+    const $ = (q) => body().querySelector(q);
+    $("#back").onclick = () => seniorRoads();
+    const read = () => {
+      const old = r.steps || [];
+      const steps = $("#s_steps").value.split("\n").map((l) => l.trim()).filter(Boolean).map((l, i) => {
+        const [title, ...rest] = l.split("|").map((x) => x.trim());
+        return { ...(old[i] || {}), title, note: rest.join(" | ") };
+      });
+      return {
+        ...(row ? { id: row.id } : {}), full_name: $("#s_name").value.trim(), name_display: $("#s_disp").value, headline: $("#s_head").value.trim(),
+        institution: $("#s_inst").value.trim(), year_label: $("#s_year").value.trim(), track: $("#s_track").value, outcome: $("#s_out").value,
+        lang: $("#s_lang").value, starting_point: $("#s_start").value.trim(), story: $("#s_story").value.trim(), steps,
+        tags: $("#s_tags").value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 12), duration: $("#s_dur").value.trim(),
+        consent: $("#s_consent").checked,
+        // Kept as they are: fields this form does not show.
+        program_id: r.program_id || "", match_key: r.match_key || null, badge_checked: r.badge_checked || "", social_consent: !!r.social_consent,
+      };
+    };
+    const check = (v) => !v.full_name ? "Add the senior's full name." : !v.headline ? "Add a headline." : !v.steps.length ? "Add at least one step." : v.steps.length > 20 ? "At most 20 steps." : v.steps.some((x) => !x.title) ? "Every step needs a title." : "";
+    const go = async (extra, then) => {
+      const v = read(), e = check(v); $("#err").textContent = e; if (e) return null;
+      const { data: id, error } = await sb.rpc("admin_senior_road_save", { p: { ...v, ...extra } });
+      if (error) { $("#err").textContent = "Could not save: " + error.message; return null; }
+      if (then) { const { error: e2 } = await sb.rpc("admin_senior_road_publish", { p_id: id, p_publish: then === "publish" }); if (e2) { $("#err").textContent = "Saved, but could not " + then + ": " + e2.message; return id; } }
+      return id;
+    };
+    const reopen = async (id, msg) => { await seniorRoads(id); const er = body().querySelector("#err"); if (er) er.textContent = msg; };
+    $("#save").onclick = async () => { const id = await go({}); if (id) reopen(id, live ? "Saved." : "Saved as draft. Students don't see drafts."); };
+    if ($("#review")) $("#review").onclick = async () => { const id = await go({ submit: true }); if (id) reopen(id, "Sent for review. Students see it once the super admin publishes it."); };
+    if ($("#pub")) $("#pub").onclick = async () => {
+      if (!$("#s_consent").checked && r.subject_type !== "public_figure") { $("#err").textContent = "Tick \"The senior agreed to publish\" first."; return; }
+      if (!live && !confirm("Publish this road? Students see it on their next open.")) return;
+      const id = await go({}, live ? null : "publish"); if (id) reopen(id, "Published. Phones get it on their next open.");
+    };
+    if ($("#unpub")) $("#unpub").onclick = async () => { const { error } = await sb.rpc("admin_senior_road_publish", { p_id: row.id, p_publish: false }); if (error) $("#err").textContent = error.message; else reopen(row.id, "Unpublished."); };
+    if ($("#del")) $("#del").onclick = async () => {
+      if (!confirm("Delete this senior road for good? This cannot be undone.")) return;
+      const { error } = await sb.rpc("admin_senior_road_delete", { p_id: row.id });
+      if (error) $("#err").textContent = error.message; else seniorRoads();
+    };
+  }
+
+  // Team (super admin only): who is on the list and what each can do. A person signs in once with Google, then
+  // you add their email here. Nobody else can change this list.
+  async function team() {
+    body().innerHTML = "<p>Loading…</p>";
+    const [{ data, error }, { data: cfg }] = await Promise.all([sb.rpc("staff_list"), sb.from("app_config").select("value").eq("key", "contributors_publish").maybeSingle()]);
+    if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
+    const on = !!(cfg && cfg.value === true);
+    const names = { super_admin: "Super admin: changes everything", editor: "Adds roads: senior, partner and ready roads", viewer: "View only" };
+    body().innerHTML = `<h2>Team</h2><p class="help">Everyone here sees the Overview and every tab, view only. People who add roads can also write senior, partner and ready roads. Only you change anything else, and only you change this list.</p>
+      <div class="card"><table><tr><th>Account</th><th>Can</th><th>Last signed in</th><th></th></tr>${data.map((m) => `<tr><td><b>${esc(m.email)}</b></td>
+        <td>${m.role === "super_admin" ? esc(names.super_admin) : `<select data-email="${esc(m.email)}">${["editor", "viewer"].map((x) => `<option value="${x}" ${m.role === x ? "selected" : ""}>${esc(names[x])}</option>`).join("")}</select>`}</td>
+        <td class="help">${m.last_sign_in_at ? esc(new Date(m.last_sign_in_at).toLocaleDateString("en-GB")) : "never"}</td>
+        <td>${m.role === "super_admin" ? "" : `<button class="ghost" data-remove="${esc(m.email)}">Remove</button>`}</td></tr>`).join("")}</table></div>
+      <div class="card"><h3>Add someone</h3><p class="help">They sign in here once with their Google account first (they'll see "not on the team list yet"), then you add that email.</p>
+        <div class="grid"><div><label for="t_email">Their Google email</label><input id="t_email" type="email"></div>
+        <div><label for="t_role">They can</label><select id="t_role"><option value="viewer">${esc(names.viewer)}</option><option value="editor">${esc(names.editor)}</option></select></div></div>
+        <p class="err" id="t_err"></p><button id="t_add">Add</button></div>
+      <div class="card"><h3>Roads from the team</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t_pub" style="width:auto" ${on ? "checked" : ""}> Roads from people who add roads go live at once, without your review</label>
+        <p class="help">Off: their roads wait in Overview under "Waiting for your review" until you publish them.</p><p class="err" id="t_perr"></p></div>`;
+    const B = body();
+    const setRole = async (email, r, errEl) => {
+      const { error: e } = await sb.rpc("set_staff_role", { p_email: email, p_role: r });
+      if (e) { errEl.textContent = e.message === "no_such_user" ? "No account with that email yet. Ask them to sign in here once with Google first." : "Could not save: " + e.message; return false; }
+      return true;
+    };
+    B.querySelectorAll("select[data-email]").forEach((s) => (s.onchange = async () => { if (!(await setRole(s.dataset.email, s.value, B.querySelector("#t_err")))) team(); }));
+    B.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = async () => {
+      if (!confirm(`Take ${b.dataset.remove} off the team list? They will no longer see the control room.`)) return;
+      if (await setRole(b.dataset.remove, "none", B.querySelector("#t_err"))) team();
+    }));
+    B.querySelector("#t_add").onclick = async () => {
+      const email = B.querySelector("#t_email").value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { B.querySelector("#t_err").textContent = "Write their email."; return; }
+      if (await setRole(email, B.querySelector("#t_role").value, B.querySelector("#t_err"))) team();
+    };
+    B.querySelector("#t_pub").onchange = async (ev) => {
+      const want = ev.target.checked;
+      if (!confirm(want ? "Let people who add roads publish them without your review?" : "Send their roads to your review again?")) { ev.target.checked = !want; return; }
+      const { error: e } = want ? await sb.from("app_config").upsert({ key: "contributors_publish", value: true, updated_at: new Date().toISOString() })
+        : await sb.from("app_config").delete().eq("key", "contributors_publish");
+      if (e) { B.querySelector("#t_perr").textContent = "Could not save: " + e.message; ev.target.checked = !want; }
     };
   }
 
@@ -512,7 +759,7 @@ export function mount(el, sb) {
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
     const when = (t) => (t ? new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
     body().innerHTML = `<h2>Proof</h2><p class="help">Real tasks students sent from a proof step. Pass it, or send it back with a note that says what to fix. The student sees your note in the step.</p>
-      <div class="bar"><button class="${show === "waiting" ? "" : "ghost"}" data-show="waiting">Waiting</button><button class="${show === "done" ? "" : "ghost"}" data-show="done">Checked</button>${admin ? `<span style="flex:1"></span><button class="ghost" id="pf_people">Checkers</button>` : ""}</div>
+      <div class="bar"><button class="${show === "waiting" ? "" : "ghost"}" data-show="waiting">Waiting</button><button class="${show === "done" ? "" : "ghost"}" data-show="done">Checked</button>${isSuper() ? `<span style="flex:1"></span><button class="ghost" id="pf_people">Checkers</button>` : ""}</div>
       <div id="pf_people_box"></div>
       ${data.length ? "" : `<p class="help">${show === "waiting" ? "Nothing is waiting." : "Nothing checked yet."}</p>`}
       ${data.map((r) => `<div class="card" data-id="${esc(r.id)}">
