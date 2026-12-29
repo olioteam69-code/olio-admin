@@ -822,7 +822,9 @@ export function mount(el, sb) {
         <div><label for="as_price_bn">Plus price (Bangla)</label><input id="as_price_bn" maxlength="60" value="${esc(str("plus_price_bn"))}"></div>
         <div><label for="as_free">Wizard seconds a day, Free</label><input id="as_free" type="number" min="10" max="86400" placeholder="60" value="${esc(str("wizard_seconds_free"))}"></div>
         <div><label for="as_plus">Wizard seconds a day, Plus (0 = no limit)</label><input id="as_plus" type="number" min="0" max="86400" value="${esc(str("wizard_seconds_plus"))}"></div>
+        <div><label for="as_gid">Google sign-in client ID (in-app sign-in)</label><input id="as_gid" maxlength="120" placeholder="….apps.googleusercontent.com" value="${esc(str("google_web_client_id"))}"></div>
       </div>
+      <p class="help">The client ID is the one in Supabase under Authentication, Sign In / Providers, Google. Set it only after the Android sign-in client exists in Google Cloud. Empty keeps sign-in in the browser.</p>
       <label for="as_prompts">The Wizard's ready questions: one per line, as  category | category (Bangla) | question | question (Bangla)</label>
       <p class="help">Lines with the same category go together, in this order. Empty keeps the built-in questions. Example:  Exams | পরীক্ষা | Quiz me on chapter 1 | প্রথম অধ্যায় থেকে প্রশ্ন করো</p>
       <textarea id="as_prompts" style="min-height:160px">${esc(prompts)}</textarea>
@@ -839,12 +841,15 @@ export function mount(el, sb) {
         c.prompts.push({ en: q, bn: qbn || "" });
       }
       const free = g("#as_free"), plus = g("#as_plus");
+      const gid = g("#as_gid");
+      if (gid && !/^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$/.test(gid)) { err.textContent = "The Google client ID ends in .apps.googleusercontent.com, with no spaces."; return; }
       if (free && !(parseInt(free, 10) >= 10)) { err.textContent = "Free Wizard seconds must be 10 or more."; return; }
       if (plus && !(parseInt(plus, 10) >= 0)) { err.textContent = "Plus Wizard seconds must be 0 or more."; return; }
       const want = {
         plus_price: g("#as_price") || null, plus_price_bn: g("#as_price_bn") || null,
         wizard_seconds_free: free ? parseInt(free, 10) : null, wizard_seconds_plus: plus ? parseInt(plus, 10) : null,
         wizard_prompts: cats.length ? cats : null,
+        google_web_client_id: gid || null,
       };
       if (!confirm("Change these settings for every student with app 1.4.0 or later?")) return;
       const up = Object.entries(want).filter(([, v]) => v !== null).map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
