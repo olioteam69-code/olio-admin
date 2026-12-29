@@ -2,7 +2,7 @@
 --
 -- Before: everyone in public.admins (5 accounts) could change everything and read students' personal data.
 -- After:
---   super_admin  the founder. Changes everything. is_admin() now means this role only, so every existing
+--   super_admin  the founder (two accounts). Changes everything. is_admin() now means this role only, so every existing
 --                write policy, admin RPC and personal-data read (profiles, journeys, seniors' private data,
 --                student uploads, proof) becomes the super admin's alone, with no policy rewritten one by one.
 --   editor       sees the dashboard and all content, and adds senior roads, partner roads and ready roads.
@@ -20,10 +20,11 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 comment on table public.admins is 'Control room staff. role: super_admin (changes everything), editor (adds roads), viewer (sees only).';
 
--- Existing accounts: the CEO account becomes super admin, the other team accounts become editors (they keep
--- seeing everything they see today in the control room and can add roads; they lose every other change).
+-- Existing accounts: the founder's two accounts (the CEO account and the Olio team account, the founder's
+-- choice on 29 Dec) become super admins; the other team accounts become editors (they keep seeing everything
+-- they see today in the control room and can add roads; they lose every other change).
 update public.admins a
-   set role = case when lower(u.email) in ('nihushrc@gmail.com', 'nihushh@gmail.com') then 'super_admin' else 'editor' end
+   set role = case when lower(u.email) in ('nihushrc@gmail.com', 'nihushh@gmail.com', 'olioteam69@gmail.com') then 'super_admin' else 'editor' end
   from auth.users u
  where u.id = a.user_id;
 

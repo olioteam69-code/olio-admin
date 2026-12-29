@@ -24,7 +24,7 @@ Home cards, Deadline Radar, flashcard decks, Wizard notes, and AI settings per j
 
 - Open `control-room/index.html` from any static host (live: olio-control-room.netlify.app, deployed from `main`). Sign in with a Google account that is on the team list (`public.admins`).
 - Who can do what (from 29 Dec, `supabase/migrations/20261229160000_control_room_roles.sql`), checked by the database, not only by the screens:
-  - **Super admin** (`role = 'super_admin'`, the founder): changes everything and manages the Team tab. `is_admin()` means this role only.
+  - **Super admin** (`role = 'super_admin'`, the founder's two accounts): changes everything and manages the Team tab. `is_admin()` means this role only.
   - **Adds roads** (`editor`): sees every tab view only, and writes senior roads, partner roads and ready roads. Their roads wait for the super admin's review (status `in_review`, or `submitted_at` on a senior road), unless the super admin turns on "go live at once" in the Team tab (`app_config.contributors_publish`).
   - **View only** (`viewer`): sees the Overview and every tab, changes nothing.
   - Students' personal data (profiles, the Seniors' hub, student uploads, proof files) is for the super admin only. Proof checkers added in the Proof tab still see the Proof tab.
