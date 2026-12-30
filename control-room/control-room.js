@@ -388,7 +388,7 @@ export function mount(el, sb) {
       try {
         const { data: out, error: fe } = await sb.functions.invoke("radar-pick", { body: { paste: { text, link } } });
         if (fe || !out) throw fe || new Error("no answer");
-        const why = { not_an_opportunity: "It doesn't read as an open call to apply.", not_open_to_bangladesh: "It looks closed to students in Bangladesh.",
+        const why = { not_an_opportunity: "It doesn't read as an open call to apply.", not_open_to_bangladesh: "It doesn't say students in Bangladesh can apply.", not_for_students: "It isn't for students or new graduates.",
           quote_not_on_page: "The AI couldn't point to the closing date in the post.", date_not_in_quote: "The closing date didn't match the post's words.",
           date_out_of_range: "The closing date is in the past or too far ahead.", link: "The link must start with https://" };
         if (!out.ok) { $("#fp_go").disabled = false; $("#fp_err").textContent = (why[out.why] || "Couldn't fill it.") + " You can still add it by hand with New Radar deadline."; return; }
