@@ -369,6 +369,34 @@ export function mount(el, sb) {
 
   const body = () => el.querySelector("#body");
 
+  // "Fill from a post" (30 Dec 2026): paste a post the team found (a Facebook page or group post copied by hand, a club's
+  // notice, a mail) and its link. The radar-pick function reads it with the AI and fills a new Radar deadline for you to
+  // check. It only fills the form: nothing is saved until you press Save or Publish. Words that give the date must be
+  // in the text you paste, so a wrong date is caught before it reaches students.
+  function fromPost() {
+    body().innerHTML = `<div class="bar"><button class="ghost" id="back">Back</button><h2 style="flex:1">Fill a Radar deadline from a post</h2></div>
+      <div class="card"><p class="help">Paste the whole post, with its closing date, and the link students should open. Check every field before you publish.</p>
+        <label for="fp_text">Post text *</label><textarea id="fp_text" rows="9" maxlength="6000"></textarea>
+        <label for="fp_link">Link *</label><input id="fp_link" type="url" placeholder="https://">
+        <p class="err" id="fp_err"></p><div class="bar"><button id="fp_go">Fill the form</button></div></div>`;
+    const $ = (q) => body().querySelector(q);
+    $("#back").onclick = () => list("radar");
+    $("#fp_go").onclick = async () => {
+      const text = $("#fp_text").value.trim(), link = $("#fp_link").value.trim();
+      if (text.length < 20 || !/^https:\/\//.test(link)) { $("#fp_err").textContent = "Paste the post and a link that starts with https://"; return; }
+      $("#fp_go").disabled = true; $("#fp_err").textContent = "Reading the post…";
+      try {
+        const { data: out, error: fe } = await sb.functions.invoke("radar-pick", { body: { paste: { text, link } } });
+        if (fe || !out) throw fe || new Error("no answer");
+        const why = { not_an_opportunity: "It doesn't read as an open call to apply.", not_open_to_bangladesh: "It looks closed to students in Bangladesh.",
+          quote_not_on_page: "The AI couldn't point to the closing date in the post.", date_not_in_quote: "The closing date didn't match the post's words.",
+          date_out_of_range: "The closing date is in the past or too far ahead.", link: "The link must start with https://" };
+        if (!out.ok) { $("#fp_go").disabled = false; $("#fp_err").textContent = (why[out.why] || "Couldn't fill it.") + " You can still add it by hand with New Radar deadline."; return; }
+        form("radar", null, { ...out.row, status: "draft" });
+      } catch (e) { $("#fp_go").disabled = false; $("#fp_err").textContent = "The AI didn't answer. Try again, or add it by hand."; }
+    };
+  }
+
   async function list(kind) {
     const K = KINDS[kind];
     mode = isSuper() ? "full" : kind === "road_template" && role === "editor" ? "view+new" : "view";
@@ -376,7 +404,7 @@ export function mount(el, sb) {
     const { data, error } = await sb.from("catalog_items").select("id,title,status,starts_on,ends_on,deadline_at,priority,version,updated_at,audience,tags,created_by,source,partner_name")
       .eq("kind", kind).neq("status", "archived").order("updated_at", { ascending: false }).limit(500);
     if (error) { body().innerHTML = `<p class="err">Could not load: ${esc(error.message)}</p>`; return; }
-    body().innerHTML = `<div class="bar"><h2 style="flex:1">${esc(K.label)}</h2>${K.bulk ? `<button class="ghost" id="many">Add many</button>` : ""}<button id="new">New ${esc(K.one.toLowerCase())}</button></div>
+    body().innerHTML = `<div class="bar"><h2 style="flex:1">${esc(K.label)}</h2>${K.bulk ? `<button class="ghost" id="many">Add many</button>` : ""}${kind === "radar" && isSuper() ? `<button class="ghost" id="frompost">Fill from a post</button>` : ""}<button id="new">New ${esc(K.one.toLowerCase())}</button></div>
       <p class="help">${esc(K.help)}</p>
       <div class="bar"><input id="q" placeholder="Search titles and tags" style="flex:1;min-width:180px">
         <select id="st" style="max-width:180px"><option value="">Drafts and published</option><option value="draft">Drafts only</option><option value="in_review">Waiting for review</option><option value="published">Published only</option></select></div>
@@ -415,6 +443,7 @@ export function mount(el, sb) {
     body().querySelector("#st").onchange = draw;
     body().querySelector("#new").onclick = () => form(kind, null);
     if (K.bulk) body().querySelector("#many").onclick = () => bulk(kind);
+    if (body().querySelector("#frompost")) body().querySelector("#frompost").onclick = () => fromPost();
     draw();
   }
 
