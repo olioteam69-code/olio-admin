@@ -82,8 +82,14 @@ const KINDS = {
     label: "Road templates", one: "Road template",
     help: "A ready road. When a student's answers fit (set the Goal under Who sees it), Olio builds their road from this at once instead of asking the AI; the AI still writes each step's content when it opens. Blanks: {field}, {university}, {goal}.",
     fields: [
-      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform", "lesson", "flashcards", "speak", "proof"], required: true, minItems: 3, maxItems: 12,
-        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. App 1.4.0 and later also: lesson + the text in the last part (\" // \" starts a new paragraph; the link can be a picture, a YouTube video or a page). flashcards + a deck's title in the last part: cards to turn over. speak + what to say as the task, and the words they must use as checks: the phone listens. proof + the real task as the task, and what a checker looks for as checks: the student sends a note, link or file, and it is checked in the Proof tab. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend." },
+      { key: "steps", label: "Steps: one per line, as  kind | title | done when | link | task | checks | deck or senior's note | show when", type: "lines", parts: ["kind", "title", "done_when", "link", "task", "checks", "extra", "show_when"], need: ["kind", "title", "done_when"], kinds: ["do", "learn", "compare", "perform", "lesson", "flashcards", "speak", "proof", "use"], required: true, minItems: 3, maxItems: 12,
+        help: "Only the first three are needed; leave the rest empty (keep the | between). learn + a flashcard deck's title: a quiz from its cards, passed to move on. compare + what a senior did at this step: the student writes what they'd copy or skip. perform + an Arena scenario's title: a practice run that must be passed. task + 2 or more checks (separated by ;): graded against your checks. Otherwise the AI writes the step when it opens. App 1.4.0 and later also: lesson + the text in the last part (\" // \" starts a new paragraph; the link can be a picture, a YouTube video or a page). flashcards + a deck's title in the last part: cards to turn over. speak + what to say as the task, and the words they must use as checks: the phone listens. proof + the real task as the task, and what a checker looks for as checks: the student sends a note, link or file, and it is checked in the Proof tab. Example:  compare | How Rafi prepared | Reflection written | | | | I practised 10 answers out loud with a friend.  Show when (app 1.4.0, the Wizard's start questions below): key=answer,answer; key2=answer keeps the step only for those answers, and usual also keeps it for students who skip the questions. use | another road's id or tag #2 borrows that road's step 2. Example:  do | Turn your club work into CV lines | Two lines written | | ... | ... | | has=club,job" },
+      { key: "ask_hello", label: "The Wizard's start questions (app 1.4.0): his hello (optional)", type: "text", max: 240,
+        help: "Before the road starts, the Wizard asks these, reacts to each answer, and keeps only the steps whose show when fits. No AI. Empty questions: the default set in App settings, or the app's own four." },
+      { key: "ask_hello_bn", label: "His hello (Bangla, optional)", type: "text", max: 240 },
+      { key: "ask_lines", label: "Start questions: one per line, as  id | question | answers | his replies | faces | days and minutes | a better road", type: "lines", parts: ASK_PARTS, need: ["id", "question", "answers"], maxItems: 5,
+        help: "Answers: apply = I'm applying now; have = I already have one. A * after the id lets them pick several. Replies: apply = A real post to aim at!  Faces (happy, curious, thinking, impressed): apply = impressed.  Days and minutes: week = 7 days; month = 30 days 20 min.  A better road (its id or a tag) the Wizard offers to switch to: have = polish-cv.  An id of stage, field or goal offers the sign-up answer first (use the sign-up's ids, like final_year). Example:  when | When do you need it ready? | week = This week; month = This month | week = Then we keep it tight. | week = impressed | week = 7 days; month = 30 days" },
+      { key: "ask_lines_bn", label: "Start questions in Bangla (optional):  id | question | answers | his replies, with the same ids", type: "lines", parts: ASK_PARTS_BN, need: ["id"] },
       { key: "steps_bn", label: "Bangla steps (optional, same order):  title | done when | task", type: "lines", parts: ["title", "done_when", "task"], need: ["title"] },
       { key: "puzzles", label: "Puzzles (optional, app 1.4.0 and later): one per line, as  step number | order, match, gap or pick | question | ...", type: "lines", parts: ["step", "type", "question", "x", "y", "z"], need: ["step", "type", "question", "x"],
         help: "At least 3 lines per step; that step becomes a puzzle the phone checks. order | question | the words in the right order, separated by ;   match | question | left = right; left = right; left = right   gap | question | a sentence with ___ | the words to pick from, separated by ; | the right word   pick | question | the choices, separated by ; | the right choice. Example:  3 | gap | Fill the gap | Profit is income minus ___. | costs; assets | costs" },
@@ -145,6 +151,64 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
 const today = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10); // Dhaka date
 const linesToItems = (text, parts) => String(text || "").split("\n").map((l) => l.trim()).filter(Boolean)
   .map((l) => { const bits = l.split("|").map((b) => b.trim()); const o = {}; parts.forEach((p, i) => { if (bits[i]) o[p] = bits[i]; }); return o; });
+// The Wizard's start questions (30 Dec, app 1.4.0): lines as written in the control room become the "ask" the app
+// reads (lib/data/road_ask.dart). One question per line:
+//   id | question | answers | the Wizard's replies | faces | days and minutes | a better road
+// answers "apply = I'm applying now; have = I already have one" (add * after the id to let them pick several),
+// replies "apply = A real post!", faces "apply = impressed" (happy, curious, thinking, impressed),
+// days and minutes "week = 7 days; month = 30 days 20 min", a better road "have = polish-cv" (its id or a tag).
+// Bangla lines: id | question | answers | replies, with the same ids.
+const ASK_FACES = ["happy", "curious", "thinking", "impressed"];
+const ASK_PARTS = ["id", "question", "answers", "replies", "faces", "sets", "roads"];
+const ASK_PARTS_BN = ["id", "question", "answers", "replies"];
+const compileAsk = (lines, bnLines, hello, helloBn) => {
+  const rows = Array.isArray(lines) ? lines : [];
+  if (!rows.length) return { ask: null, error: "" };
+  const pairs = (t) => Object.fromEntries(String(t || "").split(";").map((x) => x.trim()).filter((x) => x.includes("=")).map((x) => { const i = x.indexOf("="); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }).filter(([k, v]) => k && v));
+  const bn = Object.fromEntries((Array.isArray(bnLines) ? bnLines : []).map((l) => [String(l.id || "").replace("*", "").trim(), l]));
+  const questions = [];
+  for (const [i, l] of rows.entries()) {
+    const at = `Start question ${i + 1}`;
+    const multi = String(l.id || "").includes("*"), id = String(l.id || "").replace("*", "").trim();
+    if (!/^[a-z0-9_-]{1,24}$/i.test(id)) return { ask: null, error: `${at}: the id is one short word, like why or when.` };
+    if (!l.question) return { ask: null, error: `${at}: write the question.` };
+    const ans = pairs(l.answers), replies = pairs(l.replies), faces = pairs(l.faces), sets = pairs(l.sets), roads = pairs(l.roads);
+    const b = bn[id] || {}, ansBn = pairs(b.answers), repBn = pairs(b.replies);
+    const ids = Object.keys(ans);
+    if (ids.length < 2 || ids.length > 6) return { ask: null, error: `${at}: write 2 to 6 answers as id = words, separated by ;` };
+    for (const [k, f] of Object.entries(faces)) if (!ASK_FACES.includes(f.toLowerCase())) return { ask: null, error: `${at}: the face for ${k} must be ${ASK_FACES.join(", ")}.` };
+    for (const k of [...Object.keys(replies), ...Object.keys(faces), ...Object.keys(sets), ...Object.keys(roads)]) if (!ids.includes(k)) return { ask: null, error: `${at}: ${k} is not one of the answers (${ids.join(", ")}).` };
+    const options = ids.map((k) => {
+      const o = { id: k, label: ans[k] };
+      if (ansBn[k]) o.label_bn = ansBn[k];
+      if (replies[k]) o.reply = replies[k];
+      if (repBn[k]) o.reply_bn = repBn[k];
+      if (faces[k]) o.face = faces[k].toLowerCase();
+      if (roads[k]) o.road = roads[k].toLowerCase();
+      const d = /(\d+)\s*day/i.exec(sets[k] || ""), m = /(\d+)\s*min/i.exec(sets[k] || "");
+      if (d) o.days = parseInt(d[1], 10);
+      if (m) o.minutes = parseInt(m[1], 10);
+      return o;
+    });
+    const q = { id, q: l.question, options };
+    if (b.question) q.q_bn = b.question;
+    if (multi) q.multi = true;
+    if (["stage", "field", "goal"].includes(id)) q.from = id;
+    questions.push(q);
+  }
+  if (questions.length > 5) return { ask: null, error: "At most 5 start questions." };
+  const ask = { questions };
+  if (hello) ask.hello = hello;
+  if (helloBn) ask.hello_bn = helloBn;
+  return { ask, error: "" };
+};
+const askToLines = (ask) => (ask && Array.isArray(ask.questions) ? ask.questions : []).map((q) => {
+  const os = q.options || [], j = (f) => os.filter(f.has).map((o) => `${o.id} = ${f.v(o)}`).join("; ");
+  return [q.id + (q.multi ? "*" : ""), q.q || "", os.map((o) => `${o.id} = ${o.label}`).join("; "), j({ has: (o) => o.reply, v: (o) => o.reply }), j({ has: (o) => o.face, v: (o) => o.face }),
+    j({ has: (o) => o.days || o.minutes, v: (o) => [o.days ? `${o.days} days` : "", o.minutes ? `${o.minutes} min` : ""].filter(Boolean).join(" ") }), j({ has: (o) => o.road, v: (o) => o.road })].join(" | ").replace(/( \| )+$/, "");
+}).join("\n");
+const askToLinesBn = (ask) => (ask && Array.isArray(ask.questions) ? ask.questions : []).filter((q) => q.q_bn || (q.options || []).some((o) => o.label_bn || o.reply_bn)).map((q) =>
+  [q.id, q.q_bn || "", (q.options || []).filter((o) => o.label_bn).map((o) => `${o.id} = ${o.label_bn}`).join("; "), (q.options || []).filter((o) => o.reply_bn).map((o) => `${o.id} = ${o.reply_bn}`).join("; ")].join(" | ").replace(/( \| )+$/, "")).join("\n");
 const itemsToLines = (items, parts) => (Array.isArray(items) ? items : []).map((o) => parts.map((p) => o[p] || "").join(" | ").replace(/( \| )+$/, "")).join("\n");
 
 const css = `
@@ -526,7 +590,7 @@ export function mount(el, sb) {
         <div><label for="c_title">Title (English) *</label><input id="c_title" maxlength="90" value="${esc(r.title)}"></div>
         <div><label for="c_title_bn">Title (Bangla)</label><input id="c_title_bn" maxlength="110" value="${esc(r.title_bn)}"></div>
       </div>
-      ${K.fields.map((f) => fieldHtml(f, p[f.key])).join("")}
+      ${K.fields.map((f) => fieldHtml(f, f.key === "ask_lines" && !(p.ask_lines || []).length && p.ask ? linesToItems(askToLines(p.ask), ASK_PARTS) : f.key === "ask_lines_bn" && !(p.ask_lines_bn || []).length && p.ask ? linesToItems(askToLinesBn(p.ask), ASK_PARTS_BN) : f.key === "ask_hello" && !p.ask_hello && p.ask ? p.ask.hello || "" : f.key === "ask_hello_bn" && !p.ask_hello_bn && p.ask ? p.ask.hello_bn || "" : p[f.key])).join("")}
       <div class="grid">
         <div><label for="c_source">From</label><select id="c_source">${[["olio", "Olio"], ["partner", "A partner"]].map(([v, l]) => `<option value="${v}" ${r.source === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div><label for="c_partner">Partner name (if a partner)</label><input id="c_partner" maxlength="80" value="${esc(r.partner_name)}"></div>
@@ -555,7 +619,7 @@ export function mount(el, sb) {
     $("#back").onclick = () => list(kind);
     // A variation: the same item as a new draft, to change a few things (another audience, another date).
     if ($("#dup")) $("#dup").onclick = () => { const v = read(); form(kind, null, { ...v, title: v.title + " (copy)", status: "draft", starts_on: today() }); };
-    let scriptError = "";
+    let scriptError = "", askError = "";
     const read = () => {
       const payload = {};
       for (const f of K.fields) {
@@ -566,6 +630,8 @@ export function mount(el, sb) {
       const audience = {}; for (const n of ["stages", "fields", "goals"]) { const t = ticked(n); if (t.length) audience[n] = t; }
       const dl = K.needsDeadline ? $("#c_deadline").value : "";
       if (p.sent) Object.assign(payload, { sent: p.sent, sent_at: p.sent_at, sent_count: p.sent_count });
+      // The Wizard's start questions: the lines become the "ask" the app reads; the lines are kept to edit later.
+      if (kind === "road_template") { const c = compileAsk(payload.ask_lines, payload.ask_lines_bn, payload.ask_hello, payload.ask_hello_bn); askError = c.error; if (c.ask) payload.ask = c.ask; }
       // Arena v2: the script becomes the scenario the app reads; the script itself is kept to edit later.
       if (kind === "arena" && payload.format === "scenes") { const c = compileArenaScript(payload.script); scriptError = c.error || ""; if (c.payload) Object.assign(payload, c.payload, { script: payload.script, format: "scenes" }); }
       return {
@@ -586,7 +652,7 @@ export function mount(el, sb) {
         if (f.type === "lines" && Array.isArray(x)) {
           const need = f.need || ["front", "back"];
           const bad = x.findIndex((c) => need.some((k) => !c[k]));
-          if (bad >= 0) return f.need ? `Line ${bad + 1} of "${f.label.split(":")[0]}" needs ${need.join(", ")}.` : "Every card needs a front and a back.";
+          if (bad >= 0 && !(f.kinds && String(x[bad].kind).toLowerCase() === "use" && x[bad].title && need.every((k) => k === "done_when" || x[bad][k]))) return f.need ? `Line ${bad + 1} of "${f.label.split(":")[0]}" needs ${need.join(", ")}.` : "Every card needs a front and a back.";
           if (f.kinds) { const k = x.findIndex((c) => !f.kinds.includes(String(c.kind).toLowerCase())); if (k >= 0) return `Line ${k + 1}: the kind must be ${f.kinds.join(", ")}.`; x.forEach((c) => (c.kind = String(c.kind).toLowerCase())); }
           if (x.some((c) => c.link && !/^https:\/\//.test(c.link))) return "Step links must start with https://";
           if (f.kinds) {
@@ -595,6 +661,8 @@ export function mount(el, sb) {
             const fc = x.findIndex((c) => c.kind === "flashcards" && !c.extra); if (fc >= 0) return `Line ${fc + 1}: a flashcards step needs a deck's title (the last part).`;
             const sp = x.findIndex((c) => c.kind === "speak" && !c.task); if (sp >= 0) return `Line ${sp + 1}: a speak step needs what to say (the task part).`;
             const pr = x.findIndex((c) => c.kind === "proof" && !c.task); if (pr >= 0) return `Line ${pr + 1}: a proof step needs the real task (the task part).`;
+            const us = x.findIndex((c) => c.kind === "use" && !/^.+#\s*\d+\s*$/.test(c.title || "")); if (us >= 0) return `Line ${us + 1}: a use step names another road and its step, like  first-experience #2`;
+            const sw = x.findIndex((c) => c.show_when && !String(c.show_when).split(";").map((y) => y.trim()).filter(Boolean).every((y) => y.toLowerCase() === "usual" || /^[a-z0-9_-]+\s*=\s*[^=]+$/i.test(y))); if (sw >= 0) return `Line ${sw + 1}: show when is key=answer,answer; key2=answer (and usual for students who skip).`;
             const t = x.findIndex((c) => c.kind !== "speak" && c.kind !== "proof" && c.task && (c.checks || "").split(";").filter((y) => y.trim().length > 2).length < 2); if (t >= 0) return `Line ${t + 1}: a task needs at least 2 checks, separated by ;`;
           }
           if (f.minItems && x.length && x.length < f.minItems) return `At least ${f.minItems} lines.`;
@@ -621,6 +689,7 @@ export function mount(el, sb) {
           const few = Object.entries(per).find(([, c]) => c < 3); if (few) return `Step ${few[0]} has ${few[1]} puzzle line${few[1] === 1 ? "" : "s"}; a puzzle step needs at least 3.`;
         }
       }
+      if (kind === "road_template" && askError) return askError;
       if (kind === "arena" && v.payload.format === "scenes") { if (scriptError) return scriptError; }
       else if (kind === "arena") {
         if (!v.payload.format) return "Choose the style.";
@@ -1214,6 +1283,14 @@ export function mount(el, sb) {
       <label for="as_prompts">The Wizard's ready questions: one per line, as  category | category (Bangla) | question | question (Bangla)</label>
       <p class="help">Lines with the same category go together, in this order. Empty keeps the built-in questions. Example:  Exams | পরীক্ষা | Quiz me on chapter 1 | প্রথম অধ্যায় থেকে প্রশ্ন করো</p>
       <textarea id="as_prompts" style="min-height:160px">${esc(prompts)}</textarea>
+      <div ${questionsOnly ? "hidden" : ""}>
+      <label for="as_ask">The Wizard's start questions for every road that has none of its own: one per line, as  id | question | answers | his replies | faces | days and minutes</label>
+      <p class="help">Same lines as in a road template. Empty keeps the app's own four (why, where you are, when, time a day). Example:  when | When do you want to finish it? | week = This week; month = This month | week = Then we move fast. | week = impressed | week = 7 days; month = 30 days</p>
+      <textarea id="as_ask" style="min-height:120px">${esc(askToLines(cur.road_start_questions))}</textarea>
+      <label for="as_ask_bn">The same in Bangla (optional):  id | question | answers | his replies</label>
+      <textarea id="as_ask_bn" style="min-height:80px">${esc(askToLinesBn(cur.road_start_questions))}</textarea>
+      <label class="chips"><input type="checkbox" id="as_ask_off" ${cur.road_start_off === true ? "checked" : ""}> Turn off the Wizard's start questions on every road</label>
+      </div>
       <p class="err"></p><button id="as_save">${questionsOnly ? "Save the questions" : "Save app settings"}</button>`;
     box.querySelector("#as_save").onclick = async () => {
       const g = (id) => box.querySelector(id).value.trim();
@@ -1226,6 +1303,8 @@ export function mount(el, sb) {
         if (!c) { c = { id: en.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "c" + cats.length, en, bn: bn || "", prompts: [] }; cats.push(c); }
         c.prompts.push({ en: q, bn: qbn || "" });
       }
+      const sq = compileAsk(linesToItems(g("#as_ask"), ASK_PARTS), linesToItems(g("#as_ask_bn"), ASK_PARTS_BN), "", "");
+      if (sq.error) { err.textContent = sq.error; return; }
       const free = g("#as_free"), plus = g("#as_plus");
       const gid = g("#as_gid");
       if (gid && !/^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$/.test(gid)) { err.textContent = "The Google client ID ends in .apps.googleusercontent.com, with no spaces."; return; }
@@ -1236,6 +1315,8 @@ export function mount(el, sb) {
         wizard_seconds_free: free ? parseInt(free, 10) : null, wizard_seconds_plus: plus ? parseInt(plus, 10) : null,
         wizard_prompts: cats.length ? cats : null,
         google_web_client_id: gid || null,
+        road_start_questions: questionsOnly ? cur.road_start_questions || null : sq.ask,
+        road_start_off: questionsOnly ? cur.road_start_off || null : box.querySelector("#as_ask_off").checked ? true : null,
       };
       if (!confirm("Change these settings for every student with app 1.4.0 or later?")) return;
       const up = Object.entries(want).filter(([, v]) => v !== null).map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
