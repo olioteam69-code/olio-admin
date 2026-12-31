@@ -10,6 +10,19 @@
 </head>
 <body>
 <div id="control-room"></div>
+<script>
+  // If the page's code fails to load, say so instead of leaving a blank screen.
+  (function () {
+    var shown = false;
+    function fail(msg) {
+      if (shown) return; var box = document.getElementById("control-room"); if (!box || box.childElementCount) return; shown = true;
+      box.innerHTML = '<div style="font:15px/1.5 system-ui,sans-serif;max-width:420px;margin:30vh auto 0;padding:0 20px;text-align:center"><p style="font-weight:600">The control room didn\'t load.</p><p style="color:#A9B8AC;font-size:13px">' + String(msg || "Check your connection and reload.").replace(/[<>&]/g, "") + '</p><button onclick="location.reload()" style="border:0;border-radius:99px;padding:10px 20px;background:#B4623F;color:#fff;font-weight:600">Reload</button></div>';
+    }
+    window.addEventListener("error", function (e) { fail(e && e.message); });
+    window.addEventListener("unhandledrejection", function (e) { fail(e && e.reason && e.reason.message); });
+    setTimeout(function () { fail(); }, 12000);
+  })();
+</script>
 <script src="config.js"></script>
 <script type="module">
   import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
