@@ -22,6 +22,9 @@ const GOALS = [["first_job", "First job"], ["internship", "Internship"], ["study
 
 // Each kind: its label, a one-line help, and its own payload fields (common fields are added to every form).
 // Field types: text, textarea, url, select, lines (one item per line, parts split by " | ").
+// Start question lines (declared before KINDS, which uses them).
+const ASK_PARTS = ["id", "question", "answers", "replies", "faces", "sets", "roads"];
+const ASK_PARTS_BN = ["id", "question", "answers", "replies"];
 const KINDS = {
   home_card: {
     label: "Home cards", one: "Home card",
@@ -159,8 +162,6 @@ const linesToItems = (text, parts) => String(text || "").split("\n").map((l) => 
 // days and minutes "week = 7 days; month = 30 days 20 min", a better road "have = polish-cv" (its id or a tag).
 // Bangla lines: id | question | answers | replies, with the same ids.
 const ASK_FACES = ["happy", "curious", "thinking", "impressed"];
-const ASK_PARTS = ["id", "question", "answers", "replies", "faces", "sets", "roads"];
-const ASK_PARTS_BN = ["id", "question", "answers", "replies"];
 const compileAsk = (lines, bnLines, hello, helloBn) => {
   const rows = Array.isArray(lines) ? lines : [];
   if (!rows.length) return { ask: null, error: "" };
